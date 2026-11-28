@@ -4,7 +4,7 @@ Notable changes. Format loosely follows [Keep a Changelog]; versions before
 0.9.0 were an internal `0.BUILD+SHA` counter and are summarised rather than
 enumerated — there were roughly 1,100 of them.
 
-## [Unreleased]
+## [1.1.5] — 2026-11-28
 
 Small lists, sorted sets, geo keys and streams take a fraction of the memory
 they did, and `MEMORY USAGE` reports what a key really costs.
