@@ -1501,9 +1501,26 @@ def handle_zscan(tokens: Pointer[RESP3Token, MutUntrackedOrigin], i: Int, num_to
             # what Redis's SCAN of the dict returns), not the whole set in
             # sorted order in one reply.
             var _zsp = _zsv.as_zset().unsafe_bitcast[SlabSkipList]()
-            var _zm = Pointer(to=_zsp[].members)
             var zs_all = not so.has_match or _glob_all(zs_pat_p, zs_pat_l)
             var zs_mb = unsafe_alloc[UInt8](24)
+            if not _zsp[].has_dict():
+                # A set this small has no dict: one reply holds all of it, in
+                # order, with cursor 0, as Redis answers for a listpack.
+                var zs_m = List[GenericValue]()
+                var zs_s = List[Float64]()
+                var zc = _zsp[].head[].forward[0]
+                while is_not_null(zc):
+                    if zs_all or _glob_match(zs_pat_p, zs_pat_l, 0, zc[].obj.as_string_safe(zs_mb), zc[].obj.string_len(), 0):
+                        zs_m.append(zc[].obj)
+                        zs_s.append(zc[].score)
+                    zc = zc[].forward[0]
+                append_scan_header(writer, 0, len(zs_m) * 2)
+                for z in range(len(zs_m)):
+                    writer.append_bulk_value_response(zs_m[z])
+                    writer.append_bulk_score_response(zs_s[z])
+                zs_mb.unsafe_free()
+                return _i - i
+            var _zm = _zsp[].members
             var zs_w = List[Int]()
             var zs_next = walk_map(_zm, zs_cursor, so.count, zs_w)
             var zs_hit = List[Int]()

@@ -1,6 +1,7 @@
 """MEMORY USAGE's estimate of what one key holds, which eviction also steers by."""
 from std.sys import size_of
 from src.common.value import GenericValue, ValueType
+from src.common.ptr import is_not_null
 from src.common.hash_map import SlabHashMap, ks_key_bytes
 from src.common.list import SlabList
 from src.common.skip_list import SlabSkipList, SkipListNode
@@ -37,12 +38,16 @@ def memory_usage(v: GenericValue, key_len: Int, samples: Int) -> Int64:
         total += Int64(size_of[SlabList]()) + Int64(l[].alloc_bytes(samples))
     elif t == ValueType.ZSET or t == ValueType.GEO:
         var z = v.as_zset().unsafe_bitcast[SlabSkipList]()
-        var m = Pointer[SlabHashMap, MutUntrackedOrigin](unsafe_from_address=Int(Pointer(to=z[].members)))
         var slabs = 0
         for i in range(len(z[].allocator.slab_sizes)):
             slabs += z[].allocator.slab_sizes[i]
-        # A member's heap payload is held twice: by its node and by the dict.
-        total += Int64(size_of[SlabSkipList]()) + Int64(slabs) + _table_bytes(m) + 2 * _sampled_payload(m, samples)
+        total += Int64(size_of[SlabSkipList]()) + Int64(slabs)
+        if z[].has_dict():
+            # A member's heap payload is held twice: by its node and by the dict.
+            var m = z[].members
+            total += Int64(size_of[SlabHashMap]()) + _table_bytes(m) + 2 * _sampled_payload(m, samples)
+        else:
+            total += _node_payload(z, samples)
     elif t == ValueType.STREAM:
         var sd = v.as_hash().unsafe_bitcast[StreamData]()
         total += Int64(size_of[StreamData]()) + Int64(sd[].capacity * size_of[StreamEntry]())
@@ -89,6 +94,25 @@ def _sampled_payload(m: Pointer[SlabHashMap, MutUntrackedOrigin], samples: Int) 
     if seen == 0:
         return 0
     return bytes * Int64(m[].size) // Int64(seen)
+
+
+def _node_payload(z: Pointer[SlabSkipList, MutUntrackedOrigin], samples: Int) -> Int64:
+    """The heap bytes of a sorted set's members, read from its nodes (a set
+    without its dict): every member when samples is 0, else the first
+    `samples`, scaled to the length."""
+    var seen = 0
+    var bytes = Int64(0)
+    var c = z[].head[].forward[0]
+    while is_not_null(c):
+        if c[].obj.type.value == ValueType.STRING:
+            bytes += Int64(c[].obj.string_len())
+        seen += 1
+        if samples > 0 and seen >= samples:
+            break
+        c = c[].forward[0]
+    if seen == 0:
+        return 0
+    return bytes * Int64(z[].length) // Int64(seen)
 
 
 def _stream_data_bytes(sd: Pointer[StreamData, MutUntrackedOrigin], samples: Int) -> Int64:
