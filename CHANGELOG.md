@@ -4,6 +4,16 @@ Notable changes. Format loosely follows [Keep a Changelog]; versions before
 0.9.0 were an internal `0.BUILD+SHA` counter and are summarised rather than
 enumerated — there were roughly 1,100 of them.
 
+## [Unreleased]
+
+### Fixed
+
+- **`pionlite`'s asyncio client failed its first command under redis-py 8.2**
+  with `AttributeError: 'EngineWriter' object has no attribute 'transport'`:
+  redis-py 8.2 asks the stream writer's transport whether it is closing
+  before every write. The in-process writer now answers as its own transport.
+  This is why the 1.1.5 release carries no wheels.
+
 ## [1.1.5] — 2026-11-28
 
 Small lists, sorted sets, geo keys and streams take a fraction of the memory
