@@ -23,6 +23,11 @@ enumerated — there were roughly 1,100 of them.
 - **`OBJECT ENCODING` of a sorted set that grew past 128 members and shrank
   back said `listpack`.** Redis converts such a set to a skiplist for good and
   says `skiplist`; Pion now does too.
+- **`pionlite`'s asyncio client failed its first command under redis-py 8.2**
+  with `AttributeError: 'EngineWriter' object has no attribute 'transport'`:
+  redis-py 8.2 asks the stream writer's transport whether it is closing
+  before every write. The in-process writer now answers as its own transport.
+  This is why the 1.1.5 release carries no wheels.
 
 ## [1.1.5] — 2026-11-28
 

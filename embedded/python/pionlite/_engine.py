@@ -357,6 +357,14 @@ try:
         def is_closing(self):
             return self._c is None
 
+        @property
+        def transport(self):
+            # redis-py 8.2 asks the writer's transport whether it is closing
+            # before and after every write (and for its socket, on the TCP
+            # connect path this class replaces). The writer is its own
+            # transport: it answers both is_closing() and get_extra_info().
+            return self
+
         async def wait_closed(self):
             pass
 
