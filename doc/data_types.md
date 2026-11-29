@@ -198,6 +198,8 @@ Used for sorted sets (ZSET) and geospatial indices (GEO).
 - Each `SkipListNode` contains: `score: Float64`, `obj: GenericValue`, `forward: InlineArray[UnsafePointer, MAX_LEVEL]`, `level: Int`.
 - Nodes allocated from `SlabAllocator[SkipListNode]`.
 - Random level generation via `Xoshiro256PlusPlus` PRNG.
+- A member → score dict (`members`, a `SlabHashMap`) is built only once the set holds more than `ZSET_DICT_MIN` (32) members, and kept until the set is emptied or rebuilt. Below that, a member is found by walking level 0, and a set costs no dict at all.
+- `OBJECT ENCODING` reports `listpack` until the set has held more than 128 members (Redis's `zset-max-listpack-entries`), then `skiplist`, even after it shrinks, as Redis does.
 
 ### Complexity
 
@@ -206,7 +208,7 @@ Used for sorted sets (ZSET) and geospatial indices (GEO).
 | Insert | O(log n) |
 | Delete | O(log n) |
 | Range query | O(log n + k) where k = result count |
-| Score lookup | O(log n) |
+| Score lookup | O(1) through the dict; O(n), n ≤ 32, without it |
 
 ---
 

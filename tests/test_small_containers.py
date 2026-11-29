@@ -148,11 +148,13 @@ def payload(k, n):
 SHAPES = {
     # type: (command for key k, RSS/key ceiling in bytes)
     # Measured on macOS arm64 (release build, 5,000 keys): list 393, sorted set
-    # 2,218, geo 2,199, stream 505. 1.1.4 took 16,980 / 18,163 / 17,908 / 3,703.
+    # 1,065, geo 1,049, stream 505 (sorted set and geo were 2,218 / 2,199 in
+    # 1.1.5, before the member dict became lazy). 1.1.4 took 16,980 / 18,163 /
+    # 17,908 / 3,703.
     # The ceilings leave room for Linux's allocator and still fail either way.
     "list (3 x 100 B)": (lambda k: ("RPUSH", f"l:{k}", "a", "b", payload(k, 100)[:100]), 2000),
-    "sorted set (2 members)": (lambda k: ("ZADD", f"z:{k}", 1, f"m{k}", 2, f"n{k}"), 4000),
-    "geo (1 member)": (lambda k: ("GEOADD", f"g:{k}", "13.36", "38.11", f"p{k}"), 4000),
+    "sorted set (2 members)": (lambda k: ("ZADD", f"z:{k}", 1, f"m{k}", 2, f"n{k}"), 2000),
+    "geo (1 member)": (lambda k: ("GEOADD", f"g:{k}", "13.36", "38.11", f"p{k}"), 2000),
     "stream (1 entry)": (lambda k: ("XADD", f"x:{k}", "*", "f", payload(k, 40)[:40]), 2000),
 }
 

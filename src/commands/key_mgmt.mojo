@@ -284,17 +284,15 @@ def object_encoding(val: GenericValue, key_len: Int) -> String:
             out = "hashtable"
     elif t == ValueType.ZSET or t == ValueType.GEO:
         var z = val.as_zset().unsafe_bitcast[SlabSkipList]()
-        var short = z[].length <= 128
+        var short = z[].length <= 128 and not z[].past_listpack
         if short:
             var no_int = False
-            var mm = z[].members.capacity
-            for slot in range(mm):
-                var md = z[].members.metadata[unsafe_offset=slot]
-                if md == 0x80 or md == 0xFF:
-                    continue
-                if not _member_fits(z[].members.keys[unsafe_offset=slot], buf, no_int):
+            var c = z[].head[].forward[0]
+            while is_not_null(c):
+                if not _member_fits(c[].obj, buf, no_int):
                     short = False
                     break
+                c = c[].forward[0]
         out = "listpack" if short else "skiplist"
     elif t == ValueType.STREAM:
         out = "stream"

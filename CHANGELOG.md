@@ -6,8 +6,23 @@ enumerated — there were roughly 1,100 of them.
 
 ## [Unreleased]
 
+### Changed
+
+- **A small sorted set or geo key takes less than half the memory it did**
+  (RSS per key at 5,000 keys, macOS arm64; 1.1.5 → now, Redis 8.10 in
+  brackets): a sorted set of two members 2,218 → 1,065 B (1,216), a geo key
+  with one member 2,199 → 1,049 B. A set no longer builds its member → score
+  dict until it holds more than 32 members; below that a member is found by
+  walking the set. ZADD into a 32-member set runs at the speed it did with the
+  dict (within run-to-run noise).
+- `ZSCAN` of a sorted set of 32 members or fewer answers in one reply with
+  cursor 0, in score order, as Redis does for a listpack.
+
 ### Fixed
 
+- **`OBJECT ENCODING` of a sorted set that grew past 128 members and shrank
+  back said `listpack`.** Redis converts such a set to a skiplist for good and
+  says `skiplist`; Pion now does too.
 - **`pionlite`'s asyncio client failed its first command under redis-py 8.2**
   with `AttributeError: 'EngineWriter' object has no attribute 'transport'`:
   redis-py 8.2 asks the stream writer's transport whether it is closing

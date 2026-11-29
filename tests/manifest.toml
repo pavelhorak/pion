@@ -1046,6 +1046,13 @@ tier = "gate"
 timeout = 600
 
 [[test]]
+file = "tests/test_zset_dict_threshold.py"
+server = "self"
+tier = "gate"
+timeout = 600
+requires = ["bin:redis-server"]
+
+[[test]]
 file = "tests/test_raw.py"
 server = "-w 1"
 tier = "gate"

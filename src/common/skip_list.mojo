@@ -1,5 +1,6 @@
 from src.common.ptr import is_not_null, is_null, null_ptr
 from std.memory import alloc
+from std.memory.alloc import unsafe_alloc
 from src.memory.slab_allocator import SlabAllocator
 from src.common.value import GenericValue, ValueType
 from src.common.hash_map import SlabHashMap
@@ -8,6 +9,16 @@ from std.collections import Array
 
 # Maximum level for skip list
 comptime MAX_LEVEL = 16
+
+# A sorted set builds its member -> score dict only once it holds more than
+# this many members. Below it a member is found by walking level 0. The dict's
+# smallest table costs ~1.1 KB, more than half of what a two-member set took.
+# The walk is a chain of dependent loads: ZADD into a 64-member set measured
+# 5% slower without the dict and 120 members 12%, so the bound is 32, not
+# Redis's listpack bound (zset-max-listpack-entries, 128).
+comptime ZSET_DICT_MIN = 32
+# Redis's listpack bound: past it OBJECT ENCODING says skiplist for good.
+comptime ZSET_LISTPACK_MAX = 128
 
 @fieldwise_init
 struct SkipListNode(Copyable, Movable):
@@ -73,7 +84,12 @@ struct SlabSkipList(Movable):
     # gh #187: member → score (FLOAT) dict for Redis ZADD upsert semantics.
     # Owns deep copies of heap-STRING member payloads — nodes and the dict must
     # never share a payload, because remove/reset free the stored key's buffer.
-    var members: SlabHashMap
+    # NULL until the set holds more than ZSET_DICT_MIN members (a zeroed pool
+    # object reads as null too); once built it stays until reset.
+    var members: Pointer[SlabHashMap, MutUntrackedOrigin]
+    # Has held more than ZSET_LISTPACK_MAX members since its last reset: Redis
+    # converts such a set to a skiplist and never back.
+    var past_listpack: Bool
 
     def __init__(out self, capacity: Int):
         self.level = 1
@@ -83,7 +99,8 @@ struct SlabSkipList(Movable):
         # anything that walks them) are what they were before the first slab
         # shrank to 4 nodes (2026-11-18).
         self.prng = Xoshiro256PlusPlus(UInt64(16) ^ 0xDEADBEEF)
-        self.members = SlabHashMap(16)
+        self.members = null_ptr[SlabHashMap, MutUntrackedOrigin]()
+        self.past_listpack = False
 
         # Head node with MAX_LEVEL
         var head_ptr = self.allocator.allocate()
@@ -95,7 +112,8 @@ struct SlabSkipList(Movable):
         self.allocator.reset()
         self.level = 1
         self.length = 0
-        self.members.reset()
+        self._drop_dict()
+        self.past_listpack = False
         var head_ptr = self.allocator.allocate()
         head_ptr.unsafe_write(SkipListNode(MAX_LEVEL, 0.0, GenericValue()))
         self.head = head_ptr
@@ -132,7 +150,61 @@ struct SlabSkipList(Movable):
         self.length = take.length
         self.allocator = take.allocator^
         self.prng = take.prng
-        self.members = take.members^
+        self.members = take.members
+        self.past_listpack = take.past_listpack
+
+    def __deinit__(deinit self):
+        if is_not_null(self.members):
+            self.members.unsafe_deinit_pointee()   # frees its slots + key copies
+            self.members.unsafe_free()
+
+    def _drop_dict(mut self):
+        if is_not_null(self.members):
+            self.members.unsafe_deinit_pointee()
+            self.members.unsafe_free()
+            self.members = null_ptr[SlabHashMap, MutUntrackedOrigin]()
+
+    def _scan(self, member: GenericValue) -> Pointer[SkipListNode, MutUntrackedOrigin]:
+        """The node holding `member`, or null: a walk of level 0, for a set
+        without its dict."""
+        var c = self.head[].forward[0]
+        if member.type.value == ValueType.STRING_SSO:
+            # An inline value's three words are zero-padded (its hash reads
+            # all three), so equal words are equal values: one compare rejects
+            # almost every node. __eq__ branched on type and length and then
+            # compared bytes, and ZADD into a 120-member set ran 12% slower
+            # than with the dict.
+            var d0 = member._data0
+            var d1 = member._data1
+            var d2 = member._data2
+            while is_not_null(c):
+                if (c[].obj._data0 == d0 and c[].obj._data1 == d1 and c[].obj._data2 == d2
+                        and c[].obj.type.value == ValueType.STRING_SSO):
+                    return c
+                c = c[].forward[0]
+            return c
+        while is_not_null(c):
+            if c[].obj == member:
+                return c
+            c = c[].forward[0]
+        return c
+
+    def _build_dict(mut self):
+        """Index every member, each key its own copy (see `members`)."""
+        var d = unsafe_alloc[SlabHashMap](1)
+        d.unsafe_write(SlabHashMap(self.length * 2))
+        var c = self.head[].forward[0]
+        while is_not_null(c):
+            var k = c[].obj
+            if k.type.value == ValueType.STRING:
+                k = GenericValue.from_ptr(k.as_string(), Int(k._data1))
+            d[].set(k, GenericValue.from_float(c[].score))
+            c = c[].forward[0]
+        self.members = d
+
+    @always_inline
+    def has_dict(self) -> Bool:
+        return is_not_null(self.members)
 
     @always_inline
     def random_level(mut self) -> Int:
@@ -154,7 +226,12 @@ struct SlabSkipList(Movable):
         the CURRENT score before deciding whether to write. See upsert's dict
         protocol note: an INT value is a popped-member sentinel, not a live
         member, so only FLOAT counts."""
-        var e = self.members.get(obj)
+        if is_null(self.members):
+            var n = self._scan(obj)
+            if is_null(n):
+                return GenericValue()
+            return GenericValue.from_float(n[].score)
+        var e = self.members[].get(obj)
         if e.type.value == ValueType.FLOAT:
             return e
         return GenericValue()
@@ -169,7 +246,21 @@ struct SlabSkipList(Movable):
         node holds another. Pops and removes delete the entry (gh #394); an INT
         value was the old popped-member sentinel and is still read as "not
         live" so a dict from before that change keeps working."""
-        var existing = self.members.get(obj)
+        if is_null(self.members):
+            var n = self._scan(obj)
+            if is_not_null(n):
+                var old = n[].score
+                if old == score:
+                    obj.free_str_payload()   # gh #394, as below
+                    return 0
+                self._remove_node(old, obj)
+                self._insert_node(score, obj^)
+                return 0
+            self._insert_node(score, obj^)
+            if self.length > ZSET_DICT_MIN:
+                self._build_dict()
+            return 1
+        var existing = self.members[].get(obj)
         var key_in_dict = not existing.is_none()
         var member_live = existing.type.value == ValueType.FLOAT
         if member_live:
@@ -188,7 +279,9 @@ struct SlabSkipList(Movable):
         if not key_in_dict and obj.type.value == ValueType.STRING:
             dict_key = GenericValue.from_ptr(obj.as_string(), Int(obj._data1))
         self._insert_node(score, obj^)
-        self.members.set(dict_key, GenericValue.from_float(score))
+        self.members[].set(dict_key, GenericValue.from_float(score))
+        if self.length > ZSET_LISTPACK_MAX:
+            self.past_listpack = True
         return 0 if member_live else 1
 
     def _insert_node(mut self, score: Float64, var obj: GenericValue):
@@ -282,11 +375,18 @@ struct SlabSkipList(Movable):
         borrowed — it is only compared. ZREM used to copy every node out,
         reset() the set and re-insert the survivors: O(n) per call, and it
         freed neither the removed members nor its own argument copies."""
-        var e = self.members.get(member)
+        if is_null(self.members):
+            var n = self._scan(member)
+            if is_null(n):
+                return False
+            var s = n[].score
+            self._remove_node(s, member)
+            return True
+        var e = self.members[].get(member)
         if e.type.value != ValueType.FLOAT:
             return False
         self._remove_node(e.as_float(), member)
-        _ = self.members.remove_generic(member)
+        _ = self.members[].remove_generic(member)
         return True
 
     def pop_max(mut self) -> ZPopResult:
@@ -303,7 +403,8 @@ struct SlabSkipList(Movable):
         var score = curr[].score
         var obj = curr[].obj
         self._remove_node(score, obj, False)
-        _ = self.members.remove_generic(obj)   # frees the dict's own copy, not obj
+        if is_not_null(self.members):
+            _ = self.members[].remove_generic(obj)   # frees the dict's own copy, not obj
         return ZPopResult(score, obj, True)
 
     def get_range(self, min_score: Float64, max_score: Float64) -> List[GenericValue]:
@@ -341,7 +442,8 @@ struct SlabSkipList(Movable):
         # the dict grow by one entry per DISTINCT member ever popped — a queue
         # of unique job ids never shrank. The returned obj is the node's own
         # payload and belongs to the caller: free it after the reply.
-        _ = self.members.remove_generic(obj)
+        if is_not_null(self.members):
+            _ = self.members[].remove_generic(obj)
         self.allocator.deallocate(first)
         self.length -= 1
         return ZPopResult(score, obj, True)
