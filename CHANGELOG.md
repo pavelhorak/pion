@@ -4,7 +4,10 @@ Notable changes. Format loosely follows [Keep a Changelog]; versions before
 0.9.0 were an internal `0.BUILD+SHA` counter and are summarised rather than
 enumerated — there were roughly 1,100 of them.
 
-## [Unreleased]
+## [1.1.6] — 2026-11-29
+
+A small sorted set or geo key takes less than half the memory it did, and
+the `pionlite` wheels, which 1.1.5 shipped without, are back.
 
 ### Changed
 

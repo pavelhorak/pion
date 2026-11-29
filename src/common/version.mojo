@@ -5,6 +5,6 @@ git tags (see .github/workflows/release.yml).
 SHA is the short git commit hash at build time.
 """
 
-comptime PION_VERSION = "1.1.5"
-comptime PION_BUILD_SHA = "2d5a22d"
-comptime PION_BUILD_DATE = "2026-11-28"
+comptime PION_VERSION = "1.1.6"
+comptime PION_BUILD_SHA = "e1a78f8"
+comptime PION_BUILD_DATE = "2026-11-29"
