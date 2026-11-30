@@ -3,7 +3,7 @@
 The Pion engine inside your Python process, behind redis-py. No server.
 
 ```python
-import pionlite as pion                # pip install pionlite (1.1.4 and later)
+import pionlite as pion                # pip install pionlite (1.1.6 and later)
 r = pion.Redis(dir="./data")           # a redis.Redis: pipelines, Lock, pub/sub, scripts
 ar = pion.asyncio.Redis(dir="./data")  # a redis.asyncio.Redis
 r = pion.from_url("pion:///abs/path/to/data")
@@ -19,10 +19,10 @@ pool = pion.asyncio.ConnectionPool.from_url("pion:///abs/path/to/data")  # for r
   and Linux arm64 by `.github/workflows/embedded.yml` (pull requests that touch
   the library, and manual runs). Each release built from a `v*` tag carries
   the three wheels (`pionlite-<version>-cp311-abi3-*.whl`, one per
-  platform, for CPython 3.11 and later), and from 1.1.4 publishes the same
-  files to PyPI as `pionlite`. The Linux wheels
-  are `manylinux_2_35` (glibc 2.35 or later, Ubuntu 22.04 for one), built on
-  Ubuntu 22.04; macOS needs 14 or later.
+  platform, for CPython 3.11 and later), and from 1.1.6 the same files are
+  on PyPI as `pionlite`. The Linux wheels are `manylinux_2_35` (glibc 2.35
+  or later, Ubuntu 22.04 for one), built on Ubuntu 22.04; macOS needs 14 or
+  later.
 - The engine's log lines (WAL replay and snapshot load at open, `Snapshot:
   saved` on SAVE, warnings) go to `dir/pion.log`, never to the host's stdout.
   `logfile PATH` in the engine's config moves them.

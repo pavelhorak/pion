@@ -34,6 +34,13 @@ on:
       tag:
         description: 'Existing tag to build'
         required: true
+      pypi_only:
+        description: >-
+          Only publish the pionlite wheels already on this tag's release to
+          PyPI; build and upload nothing (a rebuild would change the tarballs
+          the Homebrew formula pins by checksum)
+        type: boolean
+        default: false
 
 permissions:
   contents: write     # create the release, upload assets
@@ -51,6 +58,9 @@ jobs:
     # release has already been created. This turns that into a 20-second
     # failure with the fix in the log.
     name: preflight
+    # Every build, upload and publish job needs this one, so skipping it in
+    # pypi_only mode skips them all.
+    if: ${{ !inputs.pypi_only }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -302,6 +312,36 @@ jobs:
           [ "$(ls wheels/*.whl | wc -l)" = 3 ] || { echo "::error::expected 3 wheels"; exit 1; }
           python3 -m pip install --quiet twine
           python3 -m twine check --strict wheels/*.whl
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: wheels/
+
+  pionlite-pypi-existing:
+    # workflow_dispatch with pypi_only: publish the wheels a release already
+    # carries, checked against that release's SHA256SUMS, e.g. a release cut
+    # before PyPI had a pionlite project.
+    name: pionlite to PyPI (existing release)
+    if: ${{ inputs.pypi_only }}
+    runs-on: ubuntu-24.04
+    environment: pypi          # Trusted Publishing, no API token stored
+    steps:
+      - name: The release's wheels, as summed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir wheels && cd wheels
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p 'pionlite-*.whl' -p SHA256SUMS
+          grep 'pionlite-.*\.whl$' SHA256SUMS | sha256sum -c -
+          rm SHA256SUMS
+          ls -la
+          [ "$(ls *.whl | wc -l)" = 3 ] || { echo "::error::expected 3 wheels"; exit 1; }
+          v="${TAG#v}"
+          for w in *.whl; do
+            case "$w" in "pionlite-$v-"*) ;; *) echo "::error::$w is not version $v"; exit 1;; esac
+          done
+          python3 -m pip install --quiet twine
+          python3 -m twine check --strict *.whl
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: wheels/
