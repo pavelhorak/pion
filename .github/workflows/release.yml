@@ -34,6 +34,13 @@ on:
       tag:
         description: 'Existing tag to build'
         required: true
+      pypi_only:
+        description: >-
+          Only publish the pionlite wheels already on this tag's release to
+          PyPI; build and upload nothing (a rebuild would change the tarballs
+          the Homebrew formula pins by checksum)
+        type: boolean
+        default: false
 
 permissions:
   contents: write     # create the release, upload assets
@@ -51,6 +58,9 @@ jobs:
     # release has already been created. This turns that into a 20-second
     # failure with the fix in the log.
     name: preflight
+    # Every build, upload and publish job needs this one, so skipping it in
+    # pypi_only mode skips them all.
+    if: ${{ !inputs.pypi_only }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -85,6 +95,27 @@ jobs:
               environment:  pypi
 
           The `pypi` GitHub environment already exists.
+          EOS
+
+      - name: pionlite's Trusted Publisher must be registered on PyPI
+        # The wheels are published by job pionlite-pypi, under their own
+        # PyPI project, which needs its own (pending) publisher entry.
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/pionlite/json")
+          if [ "$code" = "200" ]; then
+            echo "pionlite exists on PyPI: publishing a new version"
+            exit 0
+          fi
+          cat <<'EOS'
+          ::warning::PyPI has no project pionlite yet (HTTP 404). Expected for
+          its first release, but nothing here can confirm its Trusted Publisher
+          exists. Before tagging, confirm on pypi.org:
+            Your projects -> Publishing -> Add a pending publisher
+              PyPI project: pionlite
+              owner:        pavelhorak
+              repository:   pion
+              workflow:     release.yml
+              environment:  pypi
           EOS
 
   build:
@@ -227,7 +258,8 @@ jobs:
   # Embedded Pion's wheels (embedded/README.md): embedded.yml itself, without
   # the test tier, so a release's wheels come from the same steps every PR's
   # CI runs, each installed in clean venvs with the toolchain hidden before it
-  # is kept. They go on the GitHub release only; nothing goes to PyPI.
+  # is kept. They go on the GitHub release, and job pionlite-pypi then
+  # publishes the same files to PyPI.
   embedded:
     name: embedded wheels
     needs: preflight
@@ -260,6 +292,59 @@ jobs:
           shasum -a 256 *.whl >> SHA256SUMS
           cat SHA256SUMS
           gh release upload "$TAG" -R "$GITHUB_REPOSITORY" *.whl SHA256SUMS --clobber
+
+  pionlite-pypi:
+    # The wheels the release carries, byte for byte (embedded-assets attached
+    # and summed them first). PyPI refuses to re-upload a version.
+    name: pionlite to PyPI
+    needs: [embedded-assets]
+    runs-on: ubuntu-24.04
+    environment: pypi          # Trusted Publishing, no API token stored
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pionlite-wheel-*
+          path: wheels
+          merge-multiple: true
+      - name: Three wheels, metadata as PyPI checks it
+        run: |
+          ls -la wheels
+          [ "$(ls wheels/*.whl | wc -l)" = 3 ] || { echo "::error::expected 3 wheels"; exit 1; }
+          python3 -m pip install --quiet twine
+          python3 -m twine check --strict wheels/*.whl
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: wheels/
+
+  pionlite-pypi-existing:
+    # workflow_dispatch with pypi_only: publish the wheels a release already
+    # carries, checked against that release's SHA256SUMS, e.g. a release cut
+    # before PyPI had a pionlite project.
+    name: pionlite to PyPI (existing release)
+    if: ${{ inputs.pypi_only }}
+    runs-on: ubuntu-24.04
+    environment: pypi          # Trusted Publishing, no API token stored
+    steps:
+      - name: The release's wheels, as summed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir wheels && cd wheels
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p 'pionlite-*.whl' -p SHA256SUMS
+          grep 'pionlite-.*\.whl$' SHA256SUMS | sha256sum -c -
+          rm SHA256SUMS
+          ls -la
+          [ "$(ls *.whl | wc -l)" = 3 ] || { echo "::error::expected 3 wheels"; exit 1; }
+          v="${TAG#v}"
+          for w in *.whl; do
+            case "$w" in "pionlite-$v-"*) ;; *) echo "::error::$w is not version $v"; exit 1;; esac
+          done
+          python3 -m pip install --quiet twine
+          python3 -m twine check --strict *.whl
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: wheels/
 
   # gh #417 (I-8): build each arch on its NATIVE runner and stitch the two into
   # one multi-arch tag. The old job ran `buildx --platform amd64,arm64` on an
