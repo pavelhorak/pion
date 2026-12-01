@@ -59,6 +59,13 @@ With `--gate`, each row is checked against its floor in
 per machine class (`--gate-profile mac` or `linux-epyc-8124p`); a Linux server
 CPU and an Apple M-series chip are not interchangeable.
 
+A row marked `"advisory": true` is measured and printed against its floor but
+never fails the gate. The four LRANGE rows of the `linux-epyc-8124p` table are
+advisory: there the benchmark client saturates a core while Pion's server sits
+mostly idle, and which client version runs moves the numbers more than Pion
+does, so those rows measure the client, not Pion. Their floors stay as
+recorded; the table's `row_notes` say why for each row.
+
 | Parameter | Value | Notes |
 |---|---|---|
 | `-c 50` | 50 concurrent clients | |
