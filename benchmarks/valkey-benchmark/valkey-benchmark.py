@@ -181,10 +181,15 @@ def load_gate_baselines(profile, pipeline):
     }
 
 
-def evaluate_gate(baselines, measured, tests_given=False):
+def evaluate_gate(baselines, measured, tests_given=False, advisory=()):
     """Compare measured RPS against the floor table.
 
-    Returns {"failures": [str], "missing": [str], "checked": int}.
+    Returns {"failures": [str], "missing": [str], "checked": int, "advisory": [str]}.
+
+    Rows in `advisory` (marked `"advisory": true` in the table) are compared and
+    reported but never fail the gate, missing or below floor: they measure the
+    benchmark client, not the server (the Linux LRANGE rows, #480). Their floors
+    stay as recorded; marking a row advisory is not lowering it.
 
     A baseline row absent from `measured` is a FAILURE, not a pass — otherwise a
     typo in -t, a renamed command, or a harness change that drops a row lets the
@@ -192,8 +197,11 @@ def evaluate_gate(baselines, measured, tests_given=False):
     subset is -t/--tests; that degrades the run to a PARTIAL gate instead.
     """
     failures = []
-    missing = [cmd for cmd in baselines if cmd not in measured]
-    for cmd, min_rps in baselines.items():
+    notes = []
+    advisory = set(advisory)
+    enforced = {c: m for c, m in baselines.items() if c not in advisory}
+    missing = [cmd for cmd in enforced if cmd not in measured]
+    for cmd, min_rps in enforced.items():
         if cmd not in measured:
             continue
         if measured[cmd] < min_rps:
@@ -201,8 +209,17 @@ def evaluate_gate(baselines, measured, tests_given=False):
     if missing and not tests_given:
         for cmd in missing:
             failures.append(f"  {cmd}: NOT MEASURED (baseline {baselines[cmd]:,})")
+    for cmd in baselines:
+        if cmd not in advisory:
+            continue
+        if cmd not in measured:
+            notes.append(f"  {cmd}: not measured (advisory floor {baselines[cmd]:,})")
+        elif measured[cmd] < baselines[cmd]:
+            notes.append(f"  {cmd}: {int(measured[cmd]):,} < {baselines[cmd]:,} (advisory floor, not enforced)")
+        else:
+            notes.append(f"  {cmd}: {int(measured[cmd]):,} >= {baselines[cmd]:,} (advisory floor)")
     return {"failures": failures, "missing": missing,
-            "checked": len(baselines) - len(missing)}
+            "checked": len(enforced) - len(missing), "advisory": notes}
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Run valkey-benchmark against Redis, Valkey, Dragonfly, and Pion.")
@@ -715,16 +732,25 @@ def main():
             sys.exit(1)
 
         baselines = {cmd: spec["min"] for cmd, spec in table["commands"].items()}
+        advisory = [cmd for cmd, spec in table["commands"].items() if spec.get("advisory")]
         profile_name = table["profile_name"]
 
         # A row present in the table but absent from the results is NOT a pass.
         # `-t/--tests` legitimately restricts the run, so that case degrades to an
         # explicitly-labelled PARTIAL gate rather than a silent full-gate PASS.
         partial_run = bool(args.tests)
-        verdict = evaluate_gate(baselines, results["Pion"], tests_given=partial_run)
+        verdict = evaluate_gate(baselines, results["Pion"], tests_given=partial_run,
+                                advisory=advisory)
         gate_failures = verdict["failures"]
         missing = verdict["missing"]
         checked = verdict["checked"]
+        n_enforced = len(baselines) - len(advisory)
+
+        if verdict["advisory"]:
+            print(f"\nADVISORY rows [{profile_name}] — reported, not enforced "
+                  f"(they measure the benchmark client; see the table's row_notes):")
+            for line in verdict["advisory"]:
+                print(line)
 
         if gate_failures:
             print(f"\n{'='*60}")
@@ -736,7 +762,7 @@ def main():
 
         if partial_run and missing:
             print(f"\n{'='*60}")
-            print(f"PARTIAL GATE [{profile_name}] — {checked}/{len(baselines)} rows checked at P={pipeline}; "
+            print(f"PARTIAL GATE [{profile_name}] — {checked}/{n_enforced} rows checked at P={pipeline}; "
                   f"{len(missing)} not measured because --tests was given.")
             print("This is NOT a push certification. Re-run without --tests to certify.")
             print(f"{'='*60}")
@@ -745,7 +771,8 @@ def main():
                   f"fallback thresholds. This depth has no certified floor table; "
                   f"only P=10 certifies a push.")
         else:
-            print(f"\nGATE PASSED [{profile_name}] — all {checked} commands meet P={pipeline} baseline (95% threshold).")
+            extra = f" ({len(advisory)} advisory rows reported above)" if advisory else ""
+            print(f"\nGATE PASSED [{profile_name}] — all {checked} commands meet P={pipeline} baseline (95% threshold){extra}.")
 
 if __name__ == "__main__":
     main()

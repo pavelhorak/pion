@@ -148,6 +148,43 @@ v = vkbench.evaluate_gate(base, {"GET": 0, "SET": 1_100_000, "XADD": 600_000})
 check("a measured 0 RPS fails rather than being skipped",
       len(v["failures"]) == 1 and "GET" in v["failures"][0], str(v["failures"]))
 
+print("\n=== Advisory rows: reported, never enforced, floors unchanged (#480) ===")
+
+
+def advisory_rows(profile, pipeline):
+    t = vkbench.load_gate_baselines(profile, pipeline)
+    return sorted(c for c, sp in t["commands"].items() if sp.get("advisory"))
+
+
+LINUX_LRANGE = sorted(c for c in PRE_REFACTOR_LINUX_P10 if c.startswith("LRANGE"))
+# Exactly the four Linux LRANGE rows, and nothing on the Mac: an advisory flag
+# appearing anywhere else is a floor quietly switched off.
+check("linux P=10 advisory rows are exactly the LRANGE rows",
+      advisory_rows("linux-epyc-8124p", 10) == LINUX_LRANGE, str(advisory_rows("linux-epyc-8124p", 10)))
+for depth in (1, 10, 100, 1000):
+    check(f"mac P={depth} has no advisory rows", advisory_rows("mac", depth) == [],
+          str(advisory_rows("mac", depth)))
+# (floor neutrality above already pins every advisory row's `min` unchanged)
+
+base_adv = {"GET": 1_000_000, "LRANGE_300": 50_000}
+v = vkbench.evaluate_gate(base_adv, {"GET": 1_100_000, "LRANGE_300": 40_000}, advisory=["LRANGE_300"])
+check("advisory row below floor does not fail", not v["failures"], str(v["failures"]))
+check("advisory row below floor is reported",
+      len(v["advisory"]) == 1 and "40,000 < 50,000" in v["advisory"][0], str(v["advisory"]))
+check("advisory row is not counted as checked", v["checked"] == 1, str(v["checked"]))
+
+v = vkbench.evaluate_gate(base_adv, {"GET": 1_100_000}, advisory=["LRANGE_300"])
+check("advisory row missing does not fail", not v["failures"] and v["missing"] == [], str(v))
+check("advisory row missing is reported", "not measured" in v["advisory"][0], str(v["advisory"]))
+
+v = vkbench.evaluate_gate(base_adv, {"GET": 900_000, "LRANGE_300": 60_000}, advisory=["LRANGE_300"])
+check("an enforced row still fails next to an advisory one",
+      len(v["failures"]) == 1 and "GET" in v["failures"][0], str(v["failures"]))
+
+v = vkbench.evaluate_gate(base_adv, {"GET": 1_100_000})
+check("without the advisory list the same row is enforced",
+      len(v["failures"]) == 1 and "NOT MEASURED" in v["failures"][0], str(v["failures"]))
+
 print("\n=== Multi-run aggregation + ratchet-only floor proposal ===")
 import statistics as _st
 
