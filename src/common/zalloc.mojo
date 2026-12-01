@@ -30,3 +30,22 @@ def zalloc[T: AnyType](n: Int) -> Pointer[T, MutUntrackedOrigin]:
         p = unsafe_alloc[UInt8](nbytes)
         unsafe_memset(p, 0, nbytes)
     return p.unsafe_bitcast[T]()
+
+
+comptime ZALLOC_MAP_MIN = 262144     # as hash_map.mojo's TABLE_MAP_MIN
+
+
+def zalloc_large[T: AnyType](n: Int) -> Pointer[T, MutUntrackedOrigin]:
+    """Zeroed table: `zalloc` at ZALLOC_MAP_MIN bytes and up, else heap + memset.
+
+    For structs that are built many times at small sizes (an HNSWGraph per
+    attention layer) as well as once at a large one (the keyspace's 600K-slot
+    graph): only the large ones are worth a mapping of their own. The pointer
+    is never to be freed either way.
+    """
+    var nbytes = n * size_of[T]()
+    if nbytes >= ZALLOC_MAP_MIN:
+        return zalloc[T](n)
+    var p = unsafe_alloc[UInt8](max(nbytes, 1))
+    unsafe_memset(p, 0, max(nbytes, 1))
+    return p.unsafe_bitcast[T]()

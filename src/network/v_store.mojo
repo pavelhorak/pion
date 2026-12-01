@@ -16,6 +16,7 @@ Memory per 128K tokens, 32 layers, dim=1024, turbo4:
 
 from std.memory.alloc import unsafe_alloc
 from src.common.ptr import is_not_null, is_null, null_ptr
+from src.common.zalloc import zalloc
 from std.memory import alloc
 from std.memory import unsafe_memcpy, unsafe_memset
 from std.ffi import external_call
@@ -565,6 +566,11 @@ struct VStoreIndex(Movable):
         for i in range(MAX_VS_SESSIONS):
             self.prefix_prefill_us[unsafe_offset=i] = UInt64(0)
 
+        # The per-slot tables below hold 256 sessions x 80 layers whether or not
+        # --kvcache is on, and every server builds one. Those that start at zero
+        # are zalloc'd (zero pages until a session writes them; never freed, as
+        # before): zeroing them made ~6 MB resident on every idle server.
+
         var num_slots = MAX_VS_SESSIONS * MAX_VS_LAYERS
 
         var _s = unsafe_alloc[VSSessionMeta](MAX_VS_SESSIONS)
@@ -572,15 +578,11 @@ struct VStoreIndex(Movable):
         for i in range(MAX_VS_SESSIONS):
             self.sessions[unsafe_offset=i] = VSSessionMeta()
 
-        var _tpl = unsafe_alloc[Int](num_slots)
+        var _tpl = zalloc[Int](num_slots)
         self.tokens_per_layer = Pointer[Int, MutUntrackedOrigin](unsafe_from_address=Int(_tpl))
-        for i in range(num_slots):
-            self.tokens_per_layer[unsafe_offset=i] = 0
 
-        var _i8 = unsafe_alloc[Pointer[Int8, MutUntrackedOrigin]](num_slots)
+        var _i8 = zalloc[Pointer[Int8, MutUntrackedOrigin]](num_slots)   # all null
         self.v_int8 = Pointer[Pointer[Int8, MutUntrackedOrigin], MutUntrackedOrigin](unsafe_from_address=Int(_i8))
-        for i in range(num_slots):
-            self.v_int8[unsafe_offset=i] = null_ptr[Int8, MutUntrackedOrigin]()
 
         var _sc = unsafe_alloc[Float32](num_slots)
         self.v_scale = Pointer[Float32, MutUntrackedOrigin](unsafe_from_address=Int(_sc))
@@ -590,10 +592,8 @@ struct VStoreIndex(Movable):
             self.v_scale[unsafe_offset=i] = Float32(1.0)
             self.v_min[unsafe_offset=i] = Float32(0.0)
 
-        var _tb = unsafe_alloc[Pointer[Int8, MutUntrackedOrigin]](num_slots)
+        var _tb = zalloc[Pointer[Int8, MutUntrackedOrigin]](num_slots)   # all null
         self.v_turbo = Pointer[Pointer[Int8, MutUntrackedOrigin], MutUntrackedOrigin](unsafe_from_address=Int(_tb))
-        for i in range(num_slots):
-            self.v_turbo[unsafe_offset=i] = null_ptr[Int8, MutUntrackedOrigin]()
 
         var _vf = unsafe_alloc[UInt8](num_slots)
         self.v_fmt = Pointer[UInt8, MutUntrackedOrigin](unsafe_from_address=Int(_vf))
@@ -603,39 +603,29 @@ struct VStoreIndex(Movable):
         # A1: per-layer value_dim. Initialised to 0 (= unset). create_session
         # populates with the session value_dim (broadcast); the SCHEMA path
         # writes per-layer.
-        var _ld = unsafe_alloc[Int](num_slots)
+        var _ld = zalloc[Int](num_slots)
         self.layer_value_dim = Pointer[Int, MutUntrackedOrigin](unsafe_from_address=Int(_ld))
-        for i in range(num_slots):
-            self.layer_value_dim[unsafe_offset=i] = 0
 
         # A2: per-layer rope_dim. 0 unless VFMT_BF16_ROPE_FP8.
-        var _rd = unsafe_alloc[Int](num_slots)
+        var _rd = zalloc[Int](num_slots)
         self.layer_rope_dim = Pointer[Int, MutUntrackedOrigin](unsafe_from_address=Int(_rd))
-        for i in range(num_slots):
-            self.layer_rope_dim[unsafe_offset=i] = 0
 
         # #41 fix: per-slot buffer capacity (in tokens). 0 = no buffer yet.
-        var _bc = unsafe_alloc[Int](num_slots)
+        var _bc = zalloc[Int](num_slots)
         self.buf_capacity = Pointer[Int, MutUntrackedOrigin](unsafe_from_address=Int(_bc))
-        for i in range(num_slots):
-            self.buf_capacity[unsafe_offset=i] = 0
 
         # A10 BISECT: snap_id (4 KB) + snap_lens (320 KB).
         var snap_count = MAX_VS_SESSIONS * MAX_VS_SNAPSHOTS_PER_SESSION
-        var _si = unsafe_alloc[UInt64](snap_count)
-        unsafe_memset(_si.unsafe_bitcast[UInt8](), 0, snap_count * 8)
+        var _si = zalloc[UInt64](snap_count)
         self.snap_id = Pointer[UInt64, MutUntrackedOrigin](unsafe_from_address=Int(_si))
         var snap_lens_count = snap_count * MAX_VS_LAYERS
-        var _sl = unsafe_alloc[Int](snap_lens_count)
-        unsafe_memset(_sl.unsafe_bitcast[UInt8](), 0, snap_lens_count * 8)
+        var _sl = zalloc[Int](snap_lens_count)
         self.snap_lens = Pointer[Int, MutUntrackedOrigin](unsafe_from_address=Int(_sl))
         # BISECT: snap_scales + snap_mins (4-byte Float32 each — half the size
         # of snap_lens).
-        var _ss = unsafe_alloc[Float32](snap_lens_count)
-        unsafe_memset(_ss.unsafe_bitcast[UInt8](), 0, snap_lens_count * 4)
+        var _ss = zalloc[Float32](snap_lens_count)
         self.snap_scales = Pointer[Float32, MutUntrackedOrigin](unsafe_from_address=Int(_ss))
-        var _sm = unsafe_alloc[Float32](snap_lens_count)
-        unsafe_memset(_sm.unsafe_bitcast[UInt8](), 0, snap_lens_count * 4)
+        var _sm = zalloc[Float32](snap_lens_count)
         self.snap_mins = Pointer[Float32, MutUntrackedOrigin](unsafe_from_address=Int(_sm))
         self.snap_id_counter = 0
 

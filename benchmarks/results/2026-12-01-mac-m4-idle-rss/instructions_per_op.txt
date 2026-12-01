@@ -1,0 +1,20 @@
+### main192
+pion-server-main192 nk=1 get       instr/op median   3122.8  all 3120.2 3122.8 3131.2
+pion-server-main192 nk=1 set       instr/op median   3451.5  all 3449.9 3451.5 3464.7
+pion-server-main192 nk=1 mset      instr/op median   6550.0  all 6540.6 6550.0 6560.9
+pion-server-main192 nk=1 miss_get  instr/op median   3040.8  all 3039.8 3040.8 3045.0
+### idlerss
+pion-server-idlerss nk=1 get       instr/op median   3127.7  all 3125.6 3127.7 3131.3
+pion-server-idlerss nk=1 set       instr/op median   3458.7  all 3451.5 3458.7 3476.6
+pion-server-idlerss nk=1 mset      instr/op median   6573.0  all 6556.9 6573.0 6591.3
+pion-server-idlerss nk=1 miss_get  instr/op median   3056.0  all 3055.1 3056.0 3056.2
+### main192
+pion-server-main192 nk=1 get       instr/op median   3127.8  all 3122.8 3127.8 3136.2
+pion-server-main192 nk=1 set       instr/op median   3450.7  all 3448.5 3450.7 3451.0
+pion-server-main192 nk=1 mset      instr/op median   6552.8  all 6543.9 6552.8 6585.0
+pion-server-main192 nk=1 miss_get  instr/op median   3043.5  all 3038.6 3043.5 3050.0
+### idlerss
+pion-server-idlerss nk=1 get       instr/op median   3133.2  all 3121.6 3133.2 3135.9
+pion-server-idlerss nk=1 set       instr/op median   3451.7  all 3446.2 3451.7 3468.2
+pion-server-idlerss nk=1 mset      instr/op median   6543.7  all 6521.7 6543.7 6563.2
+pion-server-idlerss nk=1 miss_get  instr/op median   3046.9  all 3043.7 3046.9 3048.8

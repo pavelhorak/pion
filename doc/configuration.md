@@ -127,17 +127,18 @@ Override the smart profile with a deployment-specific configuration:
 
 | Profile | HNSW | AI/Embedding/LLM | Workers | Idle RSS, 1 worker | Use Case |
 |---|:---:|:---:|:---:|:---:|---|
-| `kv` | Stub (1 element) | Disabled | 1, or N with `--independent-workers` | 76 MiB | Redis replacement, caching, sessions |
-| `vector` | Full (600K) | Disabled | 1, or N with `--independent-workers` | 103 MiB | Semantic search, RAG knowledge base |
-| `ai` | Full (600K) | Enabled | 1 (forced) | 103 MiB | AI agent memory, semantic cache |
-| `full` | Full (600K) | Enabled | 1, or N with `--independent-workers` | 103 MiB | Everything |
+| `kv` | Stub (1 element) | Disabled | 1, or N with `--independent-workers` | 16.5 MiB | Redis replacement, caching, sessions |
+| `vector` | Full (600K) | Disabled | 1, or N with `--independent-workers` | 21 MiB | Semantic search, RAG knowledge base |
+| `ai` | Full (600K) | Enabled | 1 (forced) | 21 MiB | AI agent memory, semantic cache |
+| `full` | Full (600K) | Enabled | 1, or N with `--independent-workers` | 21 MiB | Everything |
 
 Idle RSS is `pion-server`'s resident memory 20 s after it answers PING, with no
 data and `--no-auto-embed` (an embedding sidecar is a separate process), on an M4
-Mac mini: [`profile_rss.txt`](../benchmarks/results/2026-10-06-mac-m4/profile_rss.txt).
+Mac mini: [`profile_rss.txt`](../benchmarks/results/2026-12-01-mac-m4-idle-rss/profile_rss.txt)
+(the `branch` rows, median of 3).
 Memory then grows with what you store. The `kv` profile allocates a 1-element
 HNSW stub instead of the full 600K-element graph, so the graph's arrays are never
-reserved.
+reserved, and tables that start at zero stay unwritten until used.
 
 `--profile` sets its defaults at its position in argv; a later flag overrides them (so `--profile kv -w 4 --independent-workers -p 6379` runs 4 workers). The one exception is the `ai` profile's single-worker cap, which is enforced after the whole command line is parsed, so it holds regardless of flag order.
 
