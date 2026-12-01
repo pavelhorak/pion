@@ -1,0 +1,8 @@
+runner: linux-x86_64 Linux 7.0.0-1020-azure x86_64, 4 CPUs, 15983 MB
+THP as shipped: always [madvise] never; defrag: always defer defer+madvise [madvise] never
+pion-57a7f96: pion-server 1.0.9+57a7f96 (2026-12-01)
+pion-87dc3f0: pion-server 1.1.6+87dc3f0 (2026-12-01)
+pion-d71d888: pion-server 1.0.9+d71d888 (2026-12-01)
+pion-v1.0.9: pion-server 1.0.9+09d49b0 (2026-11-05)
+distro redis: Redis server v=7.0.15 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=d064f9f48c901a92
+source redis: Redis server v=8.10.2 sha=498ecd0d:0 malloc=jemalloc-5.3.0 bits=64 build=ccb03cd072af25ae

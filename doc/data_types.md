@@ -129,7 +129,7 @@ The keyspace is a `StripedHashMap` of 8 `KeyShard`s, picked by the hash's low 3 
 
 A key of 255 bytes or more writes 255 in the length byte, then its length in 4 bytes. The length byte and a key of up to 23 bytes are laid out as a `STRING_SSO`'s three words, so such a key compares as up to three masked word compares. A lookup returns what a SlabHashMap would: a G entry's value as stored, or an S entry's value as `GenericValue.borrow()` of its bytes (a `STRING_SSO` up to 23 bytes, a `STRING` tagged `BORROW_TAG` above).
 
-A slot costs 9 bytes (the word and its metadata byte), against SlabHashMap's 65. With 200-byte values a key costs 241–249 bytes of RSS from 100,000 to 460,000 keys, against Redis 8.10's 281–292 (`benchmarks/reproducers/memory_per_key.py`).
+A slot costs 9 bytes (the word and its metadata byte), against SlabHashMap's 65. With 200-byte values a key costs 241–249 bytes of RSS from 100,000 to 460,000 keys on macOS, against Redis 8.10's 281–292 on libc malloc (`benchmarks/reproducers/memory_per_key.py`). On Linux it costs 282–287 bytes, against 273–279 for Redis 8.10 on jemalloc and 299–305 for Ubuntu's Redis 7.0; with 3-byte values, 40 bytes against 61 and 102 ([Linux runs](../benchmarks/results/2026-12-01-linux-runners-memory/README.md)).
 
 - An overwrite that leaves the entry's size unchanged (sizes step by 16 bytes) is written in place, the fast path's equal-length SET included. Otherwise a new entry is made, the value copied in, and then the old one freed, so a value that borrows its own entry is safe.
 - A rehash moves slot words only; entries stay where they are, and every key is hashed again from its entry.

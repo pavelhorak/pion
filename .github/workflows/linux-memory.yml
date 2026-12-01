@@ -17,11 +17,6 @@ name: Linux memory per key
 # memory; they are not for throughput.
 
 on:
-  # TEMPORARY, removed before merge: a workflow must be on main before it can be
-  # dispatched, so the first run starts from a push to its branch.
-  push:
-    branches: [bench/486-linux-memory]
-    paths: [.github/workflows/linux-memory.yml]
   workflow_dispatch:
     inputs:
       legs:
