@@ -1,0 +1,181 @@
+name: Linux memory per key
+
+# What a key costs in memory on Linux, Pion against Redis. Every memory
+# number behind the CHANGELOG's "a key costs less memory
+# than in Redis" came from macOS, where Redis runs on libc malloc. On Linux
+# Redis runs on jemalloc and pages can be transparent huge pages, so this
+# measures both legs with THP as Ubuntu ships it (madvise), off (never) and
+# always (as RHEL-family distros ship it).
+#
+#   gh workflow run "Linux memory per key" --ref <branch> [-f refs="57a7f96 d71d888 HEAD"] [-f releases="v1.0.9"]
+#
+# Pion: each release tarball in `releases`, and each commit in `refs` built
+# here (they share main's pixi.lock, so one toolchain builds them all).
+# Redis: the distro's redis-server (Ubuntu 24.04: 7.0, jemalloc) and 8.10.2
+# built from source (jemalloc too), the version the Mac numbers used.
+# Every run's log and the summary table are uploaded. Runners are fine for
+# memory; they are not for throughput.
+
+on:
+  # TEMPORARY, removed before merge: a workflow must be on main before it can be
+  # dispatched, so the first run starts from a push to its branch.
+  push:
+    branches: [bench/486-linux-memory]
+    paths: [.github/workflows/linux-memory.yml]
+  workflow_dispatch:
+    inputs:
+      legs:
+        description: Linux legs to run
+        type: choice
+        default: both
+        options: [both, linux-x86_64, linux-arm64]
+      refs:
+        description: Commits to build and measure (HEAD = the dispatched ref)
+        type: string
+        default: '57a7f96 d71d888 HEAD'
+      releases:
+        description: Release tags whose tarball to measure
+        type: string
+        default: 'v1.0.9'
+      sizes:
+        description: 'keys:value_bytes pairs'
+        type: string
+        default: '100000:200 200000:200 230000:200 460000:200 200000:3'
+      thp:
+        description: THP modes to measure
+        type: string
+        default: 'madvise never always'
+      repeats:
+        description: Runs of each configuration (the table takes the median)
+        type: string
+        default: '3'
+
+permissions:
+  contents: read
+
+jobs:
+  memory:
+    name: ${{ matrix.leg }}
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: ${{ fromJSON((inputs.legs || 'both') == 'both' && '["linux-x86_64", "linux-arm64"]' || format('["{0}"]', inputs.legs)) }}
+    runs-on: ${{ matrix.leg == 'linux-arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 180
+    env:
+      # the binary each leg ships, as in ci.yml and release.yml
+      BUILD_TASK: ${{ matrix.leg == 'linux-x86_64' && 'build-portable' || 'build' }}
+      BINARY: ${{ matrix.leg == 'linux-x86_64' && 'pion-server-dev' || 'pion-server' }}
+      OUT: ${{ github.workspace }}/../memout
+      BINS: ${{ github.workspace }}/../bins
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: prefix-dev/setup-pixi@v0.8.1
+        with:
+          cache: true
+          cache-key: pixi-${{ matrix.leg }}-${{ hashFiles('pixi.lock') }}
+
+      - name: Keep the probe scripts from the dispatched ref
+        run: |
+          mkdir -p "$OUT" "$BINS" "$RUNNER_TEMP/probe"
+          cp benchmarks/reproducers/memory_per_key.py benchmarks/reproducers/memory_summary.py "$RUNNER_TEMP/probe/"
+
+      - name: Build each ref
+        env:
+          REFS: ${{ inputs.refs || '57a7f96 d71d888 HEAD' }}
+        run: |
+          set -e
+          head=$(git rev-parse HEAD)
+          for ref in $REFS; do
+            sha=$(git rev-parse --short=7 "$( [ "$ref" = HEAD ] && echo "$head" || echo "$ref" )")
+            git checkout -q --force "$sha"
+            git clean -qfdx -e .pixi
+            if ! cmp -s pixi.lock <(git show "$head:pixi.lock"); then
+              echo "::warning::$ref has a different pixi.lock; building it with its own"
+            fi
+            pixi run "$BUILD_TASK"
+            mv "$BINARY" "$BINS/pion-$sha"
+            "$BINS/pion-$sha" --version
+          done
+          git checkout -q --force "$head"
+
+      - name: Download each release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASES: ${{ inputs.releases || 'v1.0.9' }}
+        run: |
+          set -e
+          plat=${{ matrix.leg == 'linux-arm64' && 'linux-arm64' || 'linux-x86_64' }}
+          for tag in $RELEASES; do
+            v=${tag#v}
+            gh release download "$tag" -R "$GITHUB_REPOSITORY" -p "pion-$v-$plat.tar.gz" -D "$RUNNER_TEMP"
+            tar xzf "$RUNNER_TEMP/pion-$v-$plat.tar.gz" -C "$BINS"
+            ln -s "$BINS/pion-$v-$plat/pion-server.sh" "$BINS/pion-$tag"
+            "$BINS/pion-$tag" --version
+          done
+
+      - name: Redis, distro and 8.10.2
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q redis-server
+          sudo systemctl stop redis-server || true
+          sudo systemctl disable redis-server || true
+          git clone -q --depth 1 --branch 8.10.2 https://github.com/redis/redis.git "$RUNNER_TEMP/redis"
+          make -C "$RUNNER_TEMP/redis" -j"$(nproc)" BUILD_TLS=no > /dev/null
+          /usr/bin/redis-server --version
+          "$RUNNER_TEMP/redis/src/redis-server" --version
+
+      - name: Measure
+        env:
+          SIZES: ${{ inputs.sizes || '100000:200 200000:200 230000:200 460000:200 200000:3' }}
+          THP: ${{ inputs.thp || 'madvise never always' }}
+          REPEATS: ${{ inputs.repeats || '3' }}
+        run: |
+          set -e
+          f=/sys/kernel/mm/transparent_hugepage/enabled
+          shipped=$(sed 's/.*\[\(.*\)\].*/\1/' "$f")
+          {
+            echo "runner: ${{ matrix.leg }} $(uname -srm), $(nproc) CPUs, $(free -m | awk '/Mem:/ {print $2}') MB"
+            echo "THP as shipped: $(cat $f); defrag: $(cat /sys/kernel/mm/transparent_hugepage/defrag)"
+            for b in "$BINS"/pion-*; do [ -x "$b" ] && [ ! -d "$b" ] && echo "$(basename "$b"): $("$b" --version 2>&1 | head -1)"; done
+            echo "distro redis: $(/usr/bin/redis-server --version)"
+            echo "source redis: $("$RUNNER_TEMP/redis/src/redis-server" --version)"
+          } | tee "$OUT/environment.txt"
+          probe="$RUNNER_TEMP/probe/memory_per_key.py"
+          cd "$RUNNER_TEMP"
+          for mode in $THP; do
+            echo "$mode" | sudo tee "$f" > /dev/null
+            for r in $(seq "$REPEATS"); do
+              for s in $SIZES; do
+                n=${s%%:*}; vb=${s##*:}
+                log="$OUT/thp-$mode.r$r.${n}x$vb.txt"
+                for b in "$BINS"/pion-*; do
+                  [ -d "$b" ] && continue
+                  NAME=$(basename "$b") NO_REDIS=1 python3 "$probe" "$b" "$n" "$vb" >> "$log"
+                done
+                NO_PION=1 REDIS_SERVER=/usr/bin/redis-server python3 "$probe" /bin/true "$n" "$vb" >> "$log"
+                NO_PION=1 REDIS_SERVER="$RUNNER_TEMP/redis/src/redis-server" python3 "$probe" /bin/true "$n" "$vb" >> "$log"
+              done
+            done
+          done
+          echo "$shipped" | sudo tee "$f" > /dev/null
+
+      - name: Summary
+        env:
+          REFS: ${{ inputs.refs || '57a7f96 d71d888 HEAD' }}
+          RELEASES: ${{ inputs.releases || 'v1.0.9' }}
+        run: |
+          order="$(echo $RELEASES | tr ' ' ','),$(for r in $REFS; do [ "$r" = HEAD ] && git rev-parse --short=7 HEAD || git rev-parse --short=7 "$r"; done | paste -sd,),redis"
+          { cat "$OUT/environment.txt"; echo; python3 "$RUNNER_TEMP/probe/memory_summary.py" "$OUT"/thp-*.txt --order "$order"; } > "$OUT/summary.md"
+          cat "$OUT/summary.md" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: memory-${{ matrix.leg }}
+          path: ${{ env.OUT }}
+          retention-days: 30
