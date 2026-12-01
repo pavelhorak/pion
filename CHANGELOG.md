@@ -255,7 +255,7 @@ than in Redis.
 
 ### Changed
 
-- **A key costs less memory than in Redis.** A keyspace slot is 8 bytes, the
+- **On macOS, a key costs less memory than in Redis.** A keyspace slot is 8 bytes, the
   address of one allocation that holds the key and, for a string, its value; it
   was a 32-byte key and a 32-byte value. Hash tables (the keyspace, and every
   hash, set and TTL table) also grow past 7/8 full instead of 70%, and a table's
@@ -274,7 +274,10 @@ than in Redis.
   on both, because the benchmark client topped out at 10 million GETs a second.
   `benchmarks/reproducers/memory_per_key.py` measures it, and
   [`benchmarks/results/2026-11-09-mac-m4-memory/`](benchmarks/results/2026-11-09-mac-m4-memory/README.md)
-  has the runs.
+  has the runs. *(Added 2026-12-01: these are macOS numbers, where Redis runs on
+  libc malloc. On Linux against Redis 8.10 on jemalloc, a 200-byte value costs
+  Pion 282–287 bytes and Redis 273–279;
+  [`benchmarks/results/2026-12-01-linux-runners-memory/`](benchmarks/results/2026-12-01-linux-runners-memory/README.md).)*
 - **Mojo 1.2.0.** The toolchain moved from 1.1.0, with the closed vector library
   rebuilt on all three platforms. The engine needed one change: Mojo 1.2 refuses
   two signatures for one C function, and a Linux-only `write()` call declared a

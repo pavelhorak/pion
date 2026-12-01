@@ -6,8 +6,12 @@
 Starts Pion (`-w 1 --no-wal`), then `redis-server` from the PATH with
 persistence off, and loads nkeys keys `k:<n>` with value_bytes-byte values,
 1,000 per pipeline (default 200,000 x 200 B). For each it prints RSS idle and
-loaded, the delta per key, INFO memory, and on macOS the `vmmap` region summary.
-`NO_REDIS=1` skips Redis, `NO_PION=1` Pion. Standard RESP over a socket, no client library;
+loaded, the delta per key, INFO memory, and the memory map: the `vmmap` region
+summary on macOS, `/proc/<pid>/smaps_rollup` and the THP mode on Linux. Each run
+ends with one `SUMMARY` line that `memory_summary.py` tabulates.
+`NO_REDIS=1` skips Redis, `NO_PION=1` Pion; `REDIS_SERVER=<path>` picks the
+Redis binary (default: `redis-server` from the PATH); `NAME=<label>` names the
+Pion side in the output (default: its arguments). Standard RESP over a socket, no client library;
 nothing is written outside a temporary directory, which is removed.
 
 The CHANGELOG entry for the hash table's 7/8 load factor has the numbers
@@ -78,9 +82,29 @@ def rss(pid):
     return int(subprocess.check_output(["ps", "-o", "rss=", "-p", str(pid)]).strip()) * 1024
 
 
+def thp_mode():
+    try:
+        with open("/sys/kernel/mm/transparent_hugepage/enabled") as f:
+            return re.search(r"\[(\w+)\]", f.read()).group(1)
+    except Exception:
+        return "-"
+
+
+def smaps(pid):
+    # Linux: the whole-process totals, AnonHugePages included (THP shows up there)
+    try:
+        with open(f"/proc/{pid}/smaps_rollup") as f:
+            keep = ("Rss", "Pss", "Private_Dirty", "Anonymous", "AnonHugePages", "Swap")
+            return "\n".join(l.rstrip() for l in f if l.split(":")[0] in keep)
+    except Exception as e:
+        return f"smaps_rollup failed: {e}"
+
+
 def vmmap(pid):
+    if sys.platform.startswith("linux"):
+        return smaps(pid)
     if sys.platform != "darwin":
-        return "(vmmap is macOS only)"
+        return "(no memory map on this platform)"
     try:
         out = subprocess.check_output(["vmmap", "-summary", str(pid)], stderr=subprocess.DEVNULL, text=True)
     except Exception as e:
@@ -130,13 +154,14 @@ def run(name, argv, port, cwd):
         r1 = rss(p.pid)
         m1 = info_mem(c)
         v1 = vmmap(p.pid)
-        print(f"===== {name}: {N:,} keys x {VB} B, load {dt:.1f}s")
+        print(f"===== {name}: {N:,} keys x {VB} B, load {dt:.1f}s, THP {thp_mode()}")
         print(f"RSS idle {r0/2**20:.1f} MB  loaded {r1/2**20:.1f} MB  delta {(r1-r0)/2**20:.1f} MB = {(r1-r0)/N:.0f} B/key")
         for k in ("used_memory", "used_memory_rss", "used_memory_dataset", "used_memory_overhead", "mem_allocator"):
             if k in m1:
                 print(f"  {k}: idle {m0.get(k)} loaded {m1.get(k)}")
-        print("--- vmmap idle\n" + v0)
-        print("--- vmmap loaded\n" + v1)
+        print("--- memory map idle\n" + v0)
+        print("--- memory map loaded\n" + v1)
+        print(f"SUMMARY\t{name}\t{sys.platform}\t{thp_mode()}\t{N}\t{VB}\t{r0}\t{r1}\t{m1.get('mem_allocator', '-')}")
         print(flush=True)
     finally:
         p.kill()
@@ -146,9 +171,12 @@ def run(name, argv, port, cwd):
 d = tempfile.mkdtemp(prefix="memprobe_")
 try:
     if not os.environ.get("NO_PION"):
-        run("pion " + " ".join(EXTRA), [BIN, "-p", "6530", "-w", "1", "--no-wal", "--no-auto-detect",
+        run(os.environ.get("NAME") or ("pion " + " ".join(EXTRA)).strip(), [BIN, "-p", "6530", "-w", "1", "--no-wal", "--no-auto-detect",
                                         "--no-auto-embed", "--no-crash-log"] + EXTRA, 6530, d)
-    if shutil.which("redis-server") and not os.environ.get("NO_REDIS"):
-        run("redis", ["redis-server", "--port", "6540", "--save", "", "--appendonly", "no"], 6540, d)
+    redis = os.environ.get("REDIS_SERVER") or shutil.which("redis-server")
+    if redis and not os.environ.get("NO_REDIS"):
+        ver = subprocess.run([redis, "--version"], capture_output=True, text=True).stdout
+        m = re.search(r"v=(\S+)", ver)
+        run("redis " + (m.group(1) if m else "?"), [redis, "--port", "6540", "--save", "", "--appendonly", "no"], 6540, d)
 finally:
     shutil.rmtree(d, ignore_errors=True)
