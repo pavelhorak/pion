@@ -66,8 +66,6 @@ jobs:
       # the binary each leg ships, as in ci.yml and release.yml
       BUILD_TASK: ${{ matrix.leg == 'linux-x86_64' && 'build-portable' || 'build' }}
       BINARY: ${{ matrix.leg == 'linux-x86_64' && 'pion-server-dev' || 'pion-server' }}
-      OUT: ${{ github.workspace }}/../memout
-      BINS: ${{ github.workspace }}/../bins
     steps:
       - uses: actions/checkout@v4
         with:
@@ -80,6 +78,10 @@ jobs:
 
       - name: Keep the probe scripts from the dispatched ref
         run: |
+          # upload-artifact refuses a path with '..', so everything lives in RUNNER_TEMP
+          echo "OUT=$RUNNER_TEMP/memout" >> "$GITHUB_ENV"
+          echo "BINS=$RUNNER_TEMP/bins" >> "$GITHUB_ENV"
+          OUT=$RUNNER_TEMP/memout BINS=$RUNNER_TEMP/bins
           mkdir -p "$OUT" "$BINS" "$RUNNER_TEMP/probe"
           cp benchmarks/reproducers/memory_per_key.py benchmarks/reproducers/memory_summary.py "$RUNNER_TEMP/probe/"
 
@@ -113,7 +115,9 @@ jobs:
             v=${tag#v}
             gh release download "$tag" -R "$GITHUB_REPOSITORY" -p "pion-$v-$plat.tar.gz" -D "$RUNNER_TEMP"
             tar xzf "$RUNNER_TEMP/pion-$v-$plat.tar.gz" -C "$BINS"
-            ln -s "$BINS/pion-$v-$plat/pion-server.sh" "$BINS/pion-$tag"
+            # not a symlink: pion-server.sh finds bin/ and lib/ from its own $0
+            printf '#!/bin/sh\nexec "%s" "$@"\n' "$BINS/pion-$v-$plat/pion-server.sh" > "$BINS/pion-$tag"
+            chmod +x "$BINS/pion-$tag"
             "$BINS/pion-$tag" --version
           done
 
@@ -177,5 +181,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: memory-${{ matrix.leg }}
-          path: ${{ env.OUT }}
+          path: ${{ runner.temp }}/memout
           retention-days: 30
