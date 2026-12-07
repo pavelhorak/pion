@@ -87,10 +87,10 @@ jobs:
           PION_EMBED_CTYPES: '1'
         run: python3.13 embedded/tests/test_smoke.py
 
-      - name: Redis 8.10.2, the differential tests' oracle
+      - name: Redis 8.12.0, the differential tests' oracle
         if: env.TIER != 'none'
         run: |
-          git clone -q --depth 1 --branch 8.10.2 https://github.com/redis/redis.git "$RUNNER_TEMP/redis"
+          git clone -q --depth 1 --branch 8.12.0 https://github.com/redis/redis.git "$RUNNER_TEMP/redis"
           make -C "$RUNNER_TEMP/redis" -j"$(nproc)" BUILD_TLS=no > /dev/null
           echo "$RUNNER_TEMP/redis/src" >> "$GITHUB_PATH"
 
@@ -223,12 +223,12 @@ jobs:
           PION_EMBED_CTYPES: '1'
         run: python3.13 embedded/tests/test_smoke.py
 
-      - name: Redis 8.10.2, the differential tests' oracle
+      - name: Redis 8.12.0, the differential tests' oracle
         # Built, as on Linux, so both legs ask the same oracle: brew's redis
         # is whatever is current.
         if: env.TIER != 'none'
         run: |
-          git clone -q --depth 1 --branch 8.10.2 https://github.com/redis/redis.git "$RUNNER_TEMP/redis"
+          git clone -q --depth 1 --branch 8.12.0 https://github.com/redis/redis.git "$RUNNER_TEMP/redis"
           make -C "$RUNNER_TEMP/redis" -j"$(sysctl -n hw.ncpu)" BUILD_TLS=no > /dev/null
           echo "$RUNNER_TEMP/redis/src" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/redis/src/redis-server" --version

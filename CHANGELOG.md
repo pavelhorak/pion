@@ -19,12 +19,37 @@ enumerated — there were roughly 1,100 of them.
   (`--profile kv`). Instructions per GET, SET and MSET unchanged (within
   0.5%). The embedded library makes the same change.
 
+- **Replies follow Redis 8.12**, which is now the oracle the differential
+  tests compare against, on the Mac and in CI (it was 8.10.2):
+  - A library that registers the same function name twice, in any case, keeps
+    the later registration, with its spelling, description and flags. 8.10
+    refused the library with "Function already exists in the library".
+  - `OBJECT ENCODING` of a sorted set or geo key past 128 members reports
+    `btree`, 8.12's name for that encoding (8.10: `skiplist`). Pion's
+    structure is unchanged.
+  - A `SLOWLOG GET` entry has 8.12's eighth field, an upper bound on the
+    command's CPU time, which Pion answers 0 ("not measured", as 8.12's
+    `SLOWLOG HELP` puts it). `SLOWLOG HELP` reads as 8.12's.
+
 ### Added
 
 - **`pip install pionlite`.** Each release publishes its three `pionlite`
   wheels to PyPI, the same files it attaches to the GitHub release. A manual
   run of the release workflow with `pypi_only` publishes the wheels of a
   release that already exists, without rebuilding anything.
+
+### Fixed
+
+- **Function names ignore case**, as in every Redis since 7.0: `FCALL FOO`
+  runs a function registered as `foo`, and `FUNCTION LOAD` refuses a library
+  that registers `FOO` while another library holds `foo`. Both used to compare
+  names byte for byte.
+
+- **A server restarted on the same port no longer connects to the previous
+  run's inference sidecar.** That sidecar can still hold the per-port socket
+  for a moment after its server exits, and the new server took it for its own
+  ("sidecar ready … 0.0s"); `AI.LOADMODEL` then answered `send failed`. The
+  server now accepts only a socket whose listener is the sidecar it started.
 
 ## [1.1.6] — 2026-11-29
 

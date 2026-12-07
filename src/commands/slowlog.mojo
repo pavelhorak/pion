@@ -7,7 +7,9 @@ newest first, up to slowlog-max-len, as Redis's slowlogPushEntryIfNeeded
 does: at most slowlog-entry-max-argc (32) arguments, the last replaced by
 "... (N more arguments)", each cut to slowlog-entry-max-string-len (128)
 bytes plus "... (N more bytes)", and, as Redis 8 adds, the command's
-argument count. AUTH's arguments, HELLO's AUTH credentials, MIGRATE's AUTH /
+argument count, and, as Redis 8.12 adds, an upper bound on its CPU time,
+which Pion answers 0 ("not measured": it times commands by the wall clock).
+AUTH's arguments, HELLO's AUTH credentials, MIGRATE's AUTH /
 AUTH2 ones and CONFIG SET's requirepass / masterauth values are logged as
 "(redacted)", as Redis does. EXEC is not logged (Redis flags it
 skip_slowlog); the commands it runs are. A command queued inside MULTI, or
@@ -112,7 +114,9 @@ struct SlowLog(Movable):
         writer.append_array_header(n)
         for k in range(n):
             ref e = self.entries[len(self.entries) - 1 - k]
-            writer.append_array_header(7)
+            # Redis 8.12's eighth field is an upper bound on the command's CPU
+            # time, 0 when not measured; Pion does not measure CPU time.
+            writer.append_array_header(8)
             writer.append_int_response(e.id)
             writer.append_int_response(e.ts)
             writer.append_int_response(e.us)
@@ -122,6 +126,7 @@ struct SlowLog(Movable):
             writer.append_bulk_string_response(e.peer.unsafe_ptr(), e.peer.byte_length())
             writer.append_bulk_string_response(e.name.unsafe_ptr(), e.name.byte_length())
             writer.append_int_response(e.argc)
+            writer.append_int_response(0)
 
 
 def _text(p: Pointer[UInt8, MutUntrackedOrigin], n: Int) -> String:
@@ -221,7 +226,10 @@ def handle_slowlog(tokens: Pointer[RESP3Token, MutUntrackedOrigin], i: Int, end:
         lines.append("    Return top <count> entries from the slowlog (default: 10, -1 mean all).")
         lines.append("    Entries are made of:")
         lines.append("    id, timestamp, time in microseconds, arguments array, client IP and port,")
-        lines.append("    client name")
+        lines.append("    client name, total argument count, upper-bound estimate of CPU time in")
+        lines.append("    microseconds")
+        lines.append("    (0 when not measured: blocked, shorter than 10 milliseconds, or")
+        lines.append("    off-cpu-tracking is off)")
         lines.append("LEN")
         lines.append("    Return the length of the slowlog.")
         lines.append("RESET")

@@ -335,7 +335,7 @@ node counts its own, and PUBSUB reports its own worker's subscriptions.
 | SCRIPT FLUSH | ✅ | ✅ | ✅ | **SLOW** | ✅ | `ASYNC` / `SYNC` |
 | SCRIPT KILL | ✅ | ✅ | ✅ | **SLOW** | ✅ | Always `NOTBUSY`: a worker answers nothing while a script runs (see `--lua-time-limit`) |
 | SCRIPT DEBUG | ✅ | ✅ | 🟡 | **SLOW** | ✅ | `NO` is accepted; `YES`/`SYNC` are refused: there is no Lua debugger |
-| FUNCTION LOAD | ✅ | ✅ | ✅ | **SLOW** | ✅ | `#!lua name=<lib>`, `REPLACE`, `register_function` with `flags` and `description`; WAL-logged and replicated |
+| FUNCTION LOAD | ✅ | ✅ | ✅ | **SLOW** | ✅ | `#!lua name=<lib>`, `REPLACE`, `register_function` with `flags` and `description`; function names ignore case, and a name registered twice keeps the later registration (Redis 8.12); WAL-logged and replicated |
 | FUNCTION LIST | ✅ | ✅ | ✅ | **SLOW** | ✅ | `LIBRARYNAME`, `WITHCODE`, flags and descriptions |
 | FUNCTION DELETE | ✅ | ✅ | ✅ | **SLOW** | ✅ | WAL-logged and replicated |
 | FUNCTION DUMP | ✅ | ✅ | ✅ | **SLOW** | ✅ | The payload is Pion's own format, as DUMP's is: it restores here, not into Redis |
@@ -343,7 +343,7 @@ node counts its own, and PUBSUB reports its own worker's subscriptions.
 | FUNCTION FLUSH | ✅ | ✅ | ✅ | **SLOW** | ✅ | `ASYNC` / `SYNC`; WAL-logged and replicated |
 | FUNCTION STATS | ✅ | ✅ | ✅ | **SLOW** | ✅ | `running_script` is always nil (see SCRIPT KILL) |
 | FUNCTION KILL | ✅ | ✅ | ✅ | **SLOW** | ✅ | Always `NOTBUSY` |
-| FCALL | ✅ | ✅ | ✅ | **SLOW** | ✅ | |
+| FCALL | ✅ | ✅ | ✅ | **SLOW** | ✅ | The function name ignores case |
 | FCALL_RO | ✅ | ✅ | ✅ | **SLOW** | ✅ | Only a function flagged `no-writes` |
 
 ### Lua Scripting Details
@@ -413,7 +413,7 @@ WAIT and XREAD BLOCK answer at once inside a script, as in Redis.
 | COMMAND DOCS | ✅ | ✅ | 🟡 | **SLOW** | ✅ | Each command's group; Pion carries no command documentation text |
 | COMMAND INFO | ✅ | ✅ | ✅ | **SLOW** | ✅ | As COMMAND, for the named commands (nil for an unknown one). Also COMMAND LIST [FILTERBY MODULE\|ACLCAT\|PATTERN] (commands and `command\|subcommand`), GETKEYS / GETKEYSANDFLAGS (Redis's key-spec walk, and its own procedures where the specs are incomplete) and HELP (#47) |
 | DEBUG | ✅ | ✅ | 🟡 | **SLOW** | ❌ | Refused unless `--enable-debug-command yes\|local` (default no, as Redis 7). Has HELP, SET-ACTIVE-EXPIRE, SLEEP and Pion's own MAXMEMORY-HIDE-RSS (for tests: hides bytes of RSS from `--maxmemory`); any other subcommand is refused (#45; it answered +OK to everything) |
-| SLOWLOG | ✅ | ✅ | ✅ | **SLOW** | ✅ | Records commands at or over `slowlog-log-slower-than` (10 ms), up to `slowlog-max-len`, in Redis 8's entry shape (with the argument count; 32 arguments, 128 bytes each; credentials redacted; EXEC not logged, what it ran is). Fast-path commands are O(1) and not timed, except that a threshold under 1 ms sends every command through the timed path, and an LRANGE over 4096 elements is timed. GET [count] / LEN / RESET / HELP. Per worker (#47) |
+| SLOWLOG | ✅ | ✅ | ✅ | **SLOW** | ✅ | Records commands at or over `slowlog-log-slower-than` (10 ms), up to `slowlog-max-len`, in Redis 8.12's entry shape (with the argument count, and a CPU-time field that is always 0, "not measured"; 32 arguments, 128 bytes each; credentials redacted; EXEC not logged, what it ran is). Fast-path commands are O(1) and not timed, except that a threshold under 1 ms sends every command through the timed path, and an LRANGE over 4096 elements is timed. GET [count] / LEN / RESET / HELP. Per worker (#47) |
 | LATENCY | ✅ | ✅ | ✅ | **SLOW** | ✅ | Pion has no latency monitor and no per-command latency tracking, and answers as Redis does with both off: LATEST/HISTORY empty, RESET 0, GRAPH no samples, DOCTOR the monitoring-disabled report, HISTOGRAM an empty map, HELP (#47) |
 | MEMORY USAGE | ✅ | ✅ | ✅ | **SLOW** | ✅ | Pion's own layout: the slot, the key if it does not fit, the value's allocations (containers sampled, `SAMPLES n`, 0 = all); nil for a missing key (#47) |
 | MEMORY DOCTOR | ✅ | ✅ | 🟡 | **SLOW** | ❌ | A report of what Pion measures: RSS, its peak, maxmemory. Also MEMORY STATS (those, under Redis's field names), MALLOC-STATS (Redis's answer for an allocator without statistics), PURGE, HELP (#47) |

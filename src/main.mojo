@@ -1542,16 +1542,30 @@ def main():
     # the moment the workers start, rather than refused. That is also why the
     # 3 s message reads differently from the one it replaced: it can truthfully
     # say connections are being accepted, because they are.
+    #
+    # The socket must be OUR sidecar's. A previous server on this port leaves
+    # its sidecar listening on the same per-port path for a moment after it
+    # exits, and ours only replaces the file once torch has loaded; accepting
+    # the old one marked the sidecar ready at 0.0 s, and the first request then
+    # answered "send failed" when it went away (test_ai_gateway flipped pass/
+    # fail run to run). A peer pid of -1 means the platform cannot say: accept.
     if sidecar_pid > 0:
         var connected = False
         var waited_ds = 0
+        var said_stale = False
         for _ in range(300):
             var c_sp2 = config.inference.socket_path
             var test_fd = external_call["pion_connect_unix", Int32](c_sp2.as_c_string_span())
             if test_fd >= 0:
+                var peer = external_call["pion_unix_peer_pid", Int32](test_fd)
                 _ = external_call["close", Int32](test_fd)
-                connected = True
-                break
+                if peer < 0 or peer == sidecar_pid:
+                    connected = True
+                    break
+                if not said_stale:
+                    print("M1: " + config.inference.socket_path + " is held by another process (pid "
+                          + String(Int(peer)) + "), likely a previous run's sidecar; waiting for ours")
+                    said_stale = True
             if waited_ds == 30:
                 print("M1: still waiting for the sidecar to listen (up to 30s; it is")
                 print("    importing torch). Connections are already accepted and will be")

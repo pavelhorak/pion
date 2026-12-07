@@ -154,6 +154,27 @@ int pion_connect_unix(const char* path) {
     return fd;
 }
 
+/* pion_unix_peer_pid: the pid of the process that listens on the other end
+   of a connected AF_UNIX socket, or -1 when the platform cannot say. The
+   sidecar readiness poll uses it to tell its own sidecar from a previous
+   run's, which may still hold the per-port socket path while it shuts down. */
+int32_t pion_unix_peer_pid(int fd) {
+#if defined(__APPLE__)
+    pid_t pid = -1;
+    socklen_t len = sizeof(pid);
+    if (getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &len) < 0) return -1;
+    return (int32_t)pid;
+#elif defined(__linux__) && defined(SO_PEERCRED)
+    struct { pid_t pid; uid_t uid; gid_t gid; } cred;   /* struct ucred, without _GNU_SOURCE */
+    socklen_t len = sizeof(cred);
+    if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &len) < 0) return -1;
+    return (int32_t)cred.pid;
+#else
+    (void)fd;
+    return -1;
+#endif
+}
+
 /* pion_set_nonblocking: set O_NONBLOCK on fd. Returns 0 on success. */
 int pion_set_nonblocking(int fd) {
     int flags = fcntl(fd, F_GETFL, 0);
