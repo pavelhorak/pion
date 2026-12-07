@@ -1,0 +1,126 @@
+===== pion-57a7f96: 100,000 keys x 200 B, load 0.2s, THP always
+RSS idle 85.2 MB  loaded 125.2 MB  delta 40.0 MB = 420 B/key
+  used_memory: idle 91467776 loaded 131334144
+  used_memory_rss: idle 91467776 loaded 131334144
+--- memory map idle
+Rss:               91372 kB
+Pss:               89182 kB
+Private_Dirty:     79876 kB
+Anonymous:         79808 kB
+AnonHugePages:     75776 kB
+Swap:                  0 kB
+--- memory map loaded
+Rss:              128256 kB
+Pss:              126066 kB
+Private_Dirty:    116760 kB
+Anonymous:        116692 kB
+AnonHugePages:    112640 kB
+Swap:                  0 kB
+SUMMARY	pion-57a7f96	linux	always	100000	200	89358336	131334144	-
+
+===== pion-87dc3f0: 100,000 keys x 200 B, load 0.2s, THP always
+RSS idle 81.2 MB  loaded 111.3 MB  delta 30.1 MB = 315 B/key
+  used_memory: idle 87252992 loaded 116666368
+  used_memory_rss: idle 87252992 loaded 116666368
+--- memory map idle
+Rss:               87256 kB
+Pss:               85066 kB
+Private_Dirty:     75408 kB
+Anonymous:         75340 kB
+AnonHugePages:     71680 kB
+Swap:                  0 kB
+--- memory map loaded
+Rss:              113932 kB
+Pss:              111742 kB
+Private_Dirty:    102084 kB
+Anonymous:        102016 kB
+AnonHugePages:     98304 kB
+Swap:                  0 kB
+SUMMARY	pion-87dc3f0	linux	always	100000	200	85143552	116666368	-
+
+===== pion-d71d888: 100,000 keys x 200 B, load 0.2s, THP always
+RSS idle 81.1 MB  loaded 113.2 MB  delta 32.2 MB = 337 B/key
+  used_memory: idle 87130112 loaded 118734848
+  used_memory_rss: idle 87130112 loaded 118734848
+--- memory map idle
+Rss:               87136 kB
+Pss:               84946 kB
+Private_Dirty:     75648 kB
+Anonymous:         75580 kB
+AnonHugePages:     73728 kB
+Swap:                  0 kB
+--- memory map loaded
+Rss:              115952 kB
+Pss:              113762 kB
+Private_Dirty:    104464 kB
+Anonymous:        104396 kB
+AnonHugePages:     94208 kB
+Swap:                  0 kB
+SUMMARY	pion-d71d888	linux	always	100000	200	85020672	118734848	-
+
+===== pion-v1.0.9: 100,000 keys x 200 B, load 0.2s, THP always
+RSS idle 85.2 MB  loaded 125.2 MB  delta 40.0 MB = 420 B/key
+  used_memory: idle 91455488 loaded 131317760
+  used_memory_rss: idle 91455488 loaded 131317760
+--- memory map idle
+Rss:               91364 kB
+Pss:               87293 kB
+Private_Dirty:     79892 kB
+Anonymous:         79824 kB
+AnonHugePages:     77824 kB
+Swap:                  0 kB
+--- memory map loaded
+Rss:              128240 kB
+Pss:              124169 kB
+Private_Dirty:    116768 kB
+Anonymous:        116700 kB
+AnonHugePages:    114688 kB
+Swap:                  0 kB
+SUMMARY	pion-v1.0.9	linux	always	100000	200	89350144	131317760	-
+
+===== redis 7.0.15: 100,000 keys x 200 B, load 0.2s, THP always
+RSS idle 17.2 MB  loaded 45.3 MB  delta 28.2 MB = 295 B/key
+  used_memory: idle 956464 loaded 30775440
+  used_memory_rss: idle 17977344 loaded 47468544
+  used_memory_dataset: idle 45800 loaded 24794704
+  used_memory_overhead: idle 910664 loaded 5980736
+  mem_allocator: idle jemalloc-5.3.0 loaded jemalloc-5.3.0
+--- memory map idle
+Rss:               17612 kB
+Pss:               11411 kB
+Private_Dirty:      8172 kB
+Anonymous:          8172 kB
+AnonHugePages:      4096 kB
+Swap:                  0 kB
+--- memory map loaded
+Rss:               46432 kB
+Pss:               40231 kB
+Private_Dirty:     36992 kB
+Anonymous:         36992 kB
+AnonHugePages:      4096 kB
+Swap:                  0 kB
+SUMMARY	redis 7.0.15	linux	always	100000	200	17997824	47538176	jemalloc-5.3.0
+
+===== redis 8.10.2: 100,000 keys x 200 B, load 0.2s, THP always
+RSS idle 12.1 MB  loaded 37.8 MB  delta 25.7 MB = 269 B/key
+  used_memory: idle 795992 loaded 27973864
+  used_memory_rss: idle 12509184 loaded 39510016
+  used_memory_dataset: idle 0 loaded 22885496
+  used_memory_overhead: idle 817728 loaded 5088368
+  mem_allocator: idle jemalloc-5.3.0 loaded jemalloc-5.3.0
+--- memory map idle
+Rss:               12408 kB
+Pss:               10616 kB
+Private_Dirty:      7276 kB
+Anonymous:          7276 kB
+AnonHugePages:      4096 kB
+Swap:                  0 kB
+--- memory map loaded
+Rss:               38676 kB
+Pss:               36884 kB
+Private_Dirty:     33544 kB
+Anonymous:         33544 kB
+AnonHugePages:      4096 kB
+Swap:                  0 kB
+SUMMARY	redis 8.10.2	linux	always	100000	200	12681216	39604224	jemalloc-5.3.0
+
