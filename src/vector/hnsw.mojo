@@ -1,5 +1,6 @@
 from std.memory.alloc import unsafe_alloc
 from src.common.ptr import is_not_null, is_null, null_ptr
+from src.common.zalloc import zalloc_large
 from src.memory.slab_allocator import SlabAllocator
 from std.memory import alloc
 from std.memory import unsafe_memcpy, unsafe_memset
@@ -372,14 +373,14 @@ struct HNSWGraph(Movable):
         # Initialize epoch-stamped visited set (gh #118). Epoch 0 = "never visited";
         # first _reset_visited() bumps cur_epoch to 1, so the zeroed array reads as unvisited.
         self.visited_bitset_bytes = (max_elements + 7) // 8
-        self.visited_epoch = unsafe_alloc[UInt16](max_elements)
-        unsafe_memset(self.visited_epoch.unsafe_bitcast[UInt8](), 0, max_elements * 2)
+        # zalloc_large: a 600K-slot graph's zeroed tables stay zero pages until
+        # used (idle RSS); a small per-layer graph keeps them on the heap.
+        self.visited_epoch = zalloc_large[UInt16](max_elements)
         self.cur_epoch = 0
         self.visited_map = null_ptr[UInt32, MutUntrackedOrigin]()
         self.cur_num = 1
         # A1b: Tombstone deletion
-        self.deleted_bitset = unsafe_alloc[UInt8](self.visited_bitset_bytes)
-        unsafe_memset(self.deleted_bitset, 0, self.visited_bitset_bytes)
+        self.deleted_bitset = zalloc_large[UInt8](self.visited_bitset_bytes)
         self.deleted_count = 0
         self.compact_dirty = False
         self.use_int4 = use_int4
@@ -410,8 +411,7 @@ struct HNSWGraph(Movable):
         self.query_int8 = unsafe_alloc[Int8](max(dim, 1536))
         self.stat_query_count = 0
         self.stat_total_evals = 0
-        self.node_locks = unsafe_alloc[UInt32](max_elements)
-        unsafe_memset(self.node_locks.unsafe_bitcast[UInt8](), 0, max_elements * 4)
+        self.node_locks = zalloc_large[UInt32](max_elements)
         self.link_drops = unsafe_alloc[UInt64](1)
         self.link_drops[unsafe_offset=0] = 0
         self.is_borrowed = False # Ensure explicitly owned if created via __init__
@@ -4729,7 +4729,7 @@ struct HNSWGraph(Movable):
 
     def deinit(owned self):
         if is_not_null(self.query_int8): self.query_int8.free()
-        if is_not_null(self.visited_epoch): self.visited_epoch.free()
+        # visited_epoch is not freed: zalloc_large may have mapped it (never free a mapping)
         if is_not_null(self.bm25_scores_scratch): self.bm25_scores_scratch.free()  # always owned (pre-alloc)
         # gh #139: the BM25 doc set is never published to / borrowed from the
         # shared view, so it is owned even by a borrowing graph — free it above

@@ -316,42 +316,45 @@ expect = ["VM_FLAGS_SUPERPAGE_SIZE_2MB = 0x10000"]
 [[claim]]
 file = "doc/configuration.md"
 where = "| Stub (1 element) |"
-numbers = ["76 MiB"]
+numbers = ["16.5 MiB"]
 kind = "result"
-evidence = ["benchmarks/results/2026-10-06-mac-m4/profile_rss.txt"]
-expect = ["profile=kv workers=1 rss_kb=77888"]
-note = "77,888 KiB = 76.1 MiB"
+evidence = ["benchmarks/results/2026-12-01-mac-m4-idle-rss/profile_rss.txt"]
+expect = ["round=1 profile=kv binary=branch rss_kb=16896", "round=2 profile=kv binary=branch rss_kb=16896"]
+note = "median of 3 interleaved rounds: 16,896 KiB = 16.5 MiB"
 
 [[claim]]
 file = "doc/configuration.md"
 where = "Semantic search, RAG knowledge base"
-numbers = ["103 MiB"]
+numbers = ["21 MiB"]
 kind = "result"
-evidence = ["benchmarks/results/2026-10-06-mac-m4/profile_rss.txt"]
-expect = ["profile=vector workers=1 rss_kb=105552"]
+evidence = ["benchmarks/results/2026-12-01-mac-m4-idle-rss/profile_rss.txt"]
+expect = ["round=1 profile=vector binary=branch rss_kb=21632", "round=3 profile=vector binary=branch rss_kb=21632"]
+note = "median of 3: 21,632 KiB = 21.1 MiB"
 
 [[claim]]
 file = "doc/configuration.md"
 where = "AI agent memory, semantic cache"
-numbers = ["103 MiB"]
+numbers = ["21 MiB"]
 kind = "result"
-evidence = ["benchmarks/results/2026-10-06-mac-m4/profile_rss.txt"]
-expect = ["profile=ai workers=1 rss_kb=105552"]
+evidence = ["benchmarks/results/2026-12-01-mac-m4-idle-rss/profile_rss.txt"]
+expect = ["round=2 profile=ai binary=branch rss_kb=21632", "round=3 profile=ai binary=branch rss_kb=21632"]
+note = "median of 3: 21,632 KiB = 21.1 MiB"
 
 [[claim]]
 file = "doc/configuration.md"
 where = "| Everything |"
-numbers = ["103 MiB"]
+numbers = ["21 MiB"]
 kind = "result"
-evidence = ["benchmarks/results/2026-10-06-mac-m4/profile_rss.txt"]
-expect = ["profile=full workers=1 rss_kb=105536"]
+evidence = ["benchmarks/results/2026-12-01-mac-m4-idle-rss/profile_rss.txt"]
+expect = ["round=1 profile=full binary=branch rss_kb=21632", "round=2 profile=full binary=branch rss_kb=21632"]
+note = "median of 3: 21,632 KiB = 21.1 MiB"
 
 [[claim]]
 file = "doc/configuration.md"
 where = "Idle RSS is"
 numbers = ["20 s"]
 kind = "result"
-evidence = ["benchmarks/results/2026-10-06-mac-m4/README.md"]
+evidence = ["benchmarks/results/2026-12-01-mac-m4-idle-rss/README.md"]
 expect = ["20 s after PING answers"]
 
 [[claim]]
@@ -547,10 +550,10 @@ expect = ["comptime OUT_BLOCK = RESP_BUF_SIZE", "comptime OUT_DELIVER_LIMIT = 32
 [[claim]]
 file = "doc/multi_tenant.md"
 where = "cheap to run"
-numbers = ["76 MiB"]
+numbers = ["16.5 MiB"]
 kind = "result"
-evidence = ["benchmarks/results/2026-10-06-mac-m4/profile_rss.txt"]
-expect = ["profile=kv workers=1 rss_kb=77888"]
+evidence = ["benchmarks/results/2026-12-01-mac-m4-idle-rss/profile_rss.txt"]
+expect = ["round=1 profile=kv binary=branch rss_kb=16896", "round=2 profile=kv binary=branch rss_kb=16896"]
 
 [[claim]]
 file = "doc/networking.md"

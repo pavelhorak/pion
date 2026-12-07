@@ -22,7 +22,7 @@ In other words, `--ns-prefix` guards against *accidental* cross-namespace access
 
 ## The isolation model: one process per tenant
 
-Pion is shared-nothing per worker and cheap to run (`--profile kv` idles at 76 MiB resident with one worker; [measured](../benchmarks/results/2026-10-06-mac-m4/profile_rss.txt)). The supported way to isolate tenants is to give each tenant its own process:
+Pion is shared-nothing per worker and cheap to run (`--profile kv` idles at 16.5 MiB resident with one worker; [measured](../benchmarks/results/2026-12-01-mac-m4-idle-rss/profile_rss.txt)). The supported way to isolate tenants is to give each tenant its own process:
 
 ```bash
 pion-server -p 1974 --requirepass "$TENANT_A_PW" --profile kv -w 4 --independent-workers   # tenant A

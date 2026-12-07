@@ -197,12 +197,10 @@ def _make_shared_hnsw(config: PionConfig) -> Pointer[SharedHNSWView, MutUntracke
     sh[].worker_epoch = worker_epoch_buf
     sh[].worker_epoch_slots = n_workers
     var hk_max = config.vector.max_elements
-    var hk_keys_buf = unsafe_alloc[UInt8](hk_buf_bytes(hk_max))
-    unsafe_memset(hk_keys_buf, 0, hk_buf_bytes(hk_max))
+    var hk_keys_buf = zalloc[UInt8](hk_buf_bytes(hk_max))   # zero pages until written
     sh[].hk_keys_buf = hk_keys_buf
     sh[].hk_max_elements = hk_max
-    var vec_dead = unsafe_alloc[UInt8](hk_max)
-    unsafe_memset(vec_dead, 0, hk_max)
+    var vec_dead = zalloc[UInt8](hk_max)
     sh[].vec_dead = vec_dead
     sh[].vec_dead_count = unsafe_alloc[UInt64](1)
     sh[].vec_dead_count[] = 0

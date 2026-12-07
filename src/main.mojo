@@ -8,6 +8,7 @@ from std.atomic import Atomic, Ordering
 from src.network.io_threads import IOHub, io_thread_main
 from src.network.io_ring import IO_THREAD_BASE
 from src.common.ptr import is_not_null
+from src.common.zalloc import zalloc
 
 from src.common.hash_map import evict_policy_name
 from src.commands.evict import evict_policy_from_string
@@ -1374,14 +1375,14 @@ def main():
     # slot number as the key whenever the search worker was not the HSET
     # worker: recall ~0 for the bench's keys, and until 1.0.6 every key over
     # 31 bytes, which this map could not hold.
+    # zalloc: zero pages until a slot is written. Zeroing it here made 32 B x
+    # max_elements (19 MB at 600K) resident on a server that never indexes.
     var hk_max = config.vector.max_elements
-    var hk_keys_buf = unsafe_alloc[UInt8](hk_buf_bytes(hk_max))
-    unsafe_memset(hk_keys_buf, 0, hk_buf_bytes(hk_max))
+    var hk_keys_buf = zalloc[UInt8](hk_buf_bytes(hk_max))
     shared_hnsw_ptr[].hk_keys_buf = hk_keys_buf
     shared_hnsw_ptr[].hk_max_elements = hk_max
     # #46: tombstones, a byte per slot, and the build id they belong to
-    var vec_dead = unsafe_alloc[UInt8](hk_max)
-    unsafe_memset(vec_dead, 0, hk_max)
+    var vec_dead = zalloc[UInt8](hk_max)
     shared_hnsw_ptr[].vec_dead = vec_dead
     shared_hnsw_ptr[].vec_dead_count = unsafe_alloc[UInt64](1)
     shared_hnsw_ptr[].vec_dead_count[] = 0
