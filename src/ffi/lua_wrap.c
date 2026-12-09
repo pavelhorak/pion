@@ -1430,11 +1430,17 @@ int64_t pion_lua_run_script(PionLuaState *S, const char *sha,
 
 /* ── Functions ── */
 
+/* Function names are case-insensitive, as in Redis: FCALL FOO runs foo, and
+ * a library may not register FOO while another one holds foo. */
+static int fn_name_eq(const char *a, const char *b, size_t nlen) {
+    return strlen(a) == nlen && strncasecmp(a, b, nlen) == 0;
+}
+
 static RegFunc *find_function(PionLuaState *S, const char *name, size_t nlen, Library **lib) {
     for (int i = 0; i < S->nlibs; i++)
         for (int f = 0; f < S->libs[i].nfns; f++) {
             RegFunc *rf = &S->libs[i].fns[f];
-            if (strlen(rf->name) == nlen && memcmp(rf->name, name, nlen) == 0) {
+            if (fn_name_eq(rf->name, name, nlen)) {
                 if (lib) *lib = &S->libs[i];
                 return rf;
             }
@@ -1527,13 +1533,25 @@ static int lua_redis_register_function(lua_State *L) {
     }
     if (!valid_name(name, nlen))
         return raise_err(L, "Library names can only contain letters, numbers, or underscores(_) and must be at least one character long");
+    /* Redis 8.12 (redis/redis#15884): a name the library already registered,
+     * in any case, is replaced by the later registration, which keeps its own
+     * spelling, description and flags (8.10 refused the library). */
+    RegFunc *rf = NULL;
     for (int f = 0; f < lib->nfns; f++)
-        if (strlen(lib->fns[f].name) == nlen && memcmp(lib->fns[f].name, name, nlen) == 0)
-            return raise_err(L, "Function already exists in the library");
-    RegFunc *nf = (RegFunc *)realloc(lib->fns, sizeof(RegFunc) * (size_t)(lib->nfns + 1));
-    if (!nf) return luaL_error(L, "not enough memory");
-    lib->fns = nf;
-    RegFunc *rf = &lib->fns[lib->nfns];
+        if (fn_name_eq(lib->fns[f].name, name, nlen)) {
+            rf = &lib->fns[f];
+            free(rf->name);
+            free(rf->desc);
+            luaL_unref(L, LUA_REGISTRYINDEX, rf->ref);
+            break;
+        }
+    if (!rf) {
+        RegFunc *nf = (RegFunc *)realloc(lib->fns, sizeof(RegFunc) * (size_t)(lib->nfns + 1));
+        if (!nf) return luaL_error(L, "not enough memory");
+        lib->fns = nf;
+        rf = &lib->fns[lib->nfns];
+        lib->nfns++;
+    }
     memset(rf, 0, sizeof(*rf));
     rf->name = (char *)malloc(nlen + 1);
     if (!rf->name) return luaL_error(L, "not enough memory");
@@ -1545,7 +1563,6 @@ static int lua_redis_register_function(lua_State *L) {
     rf->flags = flags;
     lua_pushvalue(L, cb);
     rf->ref = luaL_ref(L, LUA_REGISTRYINDEX);
-    lib->nfns++;
     return 0;
 }
 

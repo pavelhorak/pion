@@ -8,7 +8,7 @@ A sorted set builds its member -> score dict only past ZSET_DICT_MIN (32)
 members; below that every lookup walks the list. That is a representation
 switch, so every command that finds a member is exercised at sizes on both
 sides of it and across it, and on both sides of Redis's listpack bound (128,
-where OBJECT ENCODING turns to skiplist for good), growing and shrinking, with short (inline) and
+where OBJECT ENCODING turns to btree for good), growing and shrinking, with short (inline) and
 long (heap) member names. Each reply is compared with a real redis-server.
 ZSCAN is compared as the set of pairs a full iteration returns, because a
 large set's scan order is hash order on both servers and the hashes differ.
@@ -146,8 +146,8 @@ def run(pion, redis):
                 steps += 1
             same(f"{key} after {phase}: ZRANGE", pion("ZRANGE", key, 0, -1, "WITHSCORES"),
                  redis("ZRANGE", key, 0, -1, "WITHSCORES"))
-            # Redis never turns a skiplist back into a listpack; a set that has
-            # passed 128 members reports skiplist even after it shrinks.
+            # Redis never turns a btree back into a listpack; a set that has
+            # passed 128 members reports btree even after it shrinks.
             same(f"{key} after {phase}: OBJECT ENCODING", pion("OBJECT", "ENCODING", key),
                  redis("OBJECT", "ENCODING", key))
             if scan_all(pion, key) != scan_all(redis, key):

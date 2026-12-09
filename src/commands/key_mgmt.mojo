@@ -231,7 +231,7 @@ def object_encoding(val: GenericValue, key_len: Int) -> String:
     fit in 8 KB (list-max-listpack-size -2), else a quicklist; a hash is a
     listpack up to 512 entries of at most 64 bytes (Redis 8's
     hash-max-listpack-entries), a sorted set up to 128, else a hashtable or
-    skiplist; a set is an intset up to 512 integers, a listpack up to 128
+    (Redis 8.12) btree; a set is an intset up to 512 integers, a listpack up to 128
     short members, else a hashtable. Redis also keeps the encoding a
     value grew into until it is rewritten, which Pion does not track."""
     var t = val.type.value
@@ -293,7 +293,10 @@ def object_encoding(val: GenericValue, key_len: Int) -> String:
                     short = False
                     break
                 c = c[].forward[0]
-        out = "listpack" if short else "skiplist"
+        # Redis 8.12 converts a sorted set past its listpack to a packed B+ tree
+        # and reports "btree" (8.10 and earlier: "skiplist"); Pion reports its
+        # skip list under the current name.
+        out = "listpack" if short else "btree"
     elif t == ValueType.STREAM:
         out = "stream"
     buf.unsafe_free()

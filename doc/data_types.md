@@ -199,7 +199,7 @@ Used for sorted sets (ZSET) and geospatial indices (GEO).
 - Nodes allocated from `SlabAllocator[SkipListNode]`.
 - Random level generation via `Xoshiro256PlusPlus` PRNG.
 - A member → score dict (`members`, a `SlabHashMap`) is built only once the set holds more than `ZSET_DICT_MIN` (32) members, and kept until the set is emptied or rebuilt. Below that, a member is found by walking level 0, and a set costs no dict at all.
-- `OBJECT ENCODING` reports `listpack` until the set has held more than 128 members (Redis's `zset-max-listpack-entries`), then `skiplist`, even after it shrinks, as Redis does.
+- `OBJECT ENCODING` reports `listpack` until the set has held more than 128 members (Redis's `zset-max-listpack-entries`), then `btree`, even after it shrinks, as Redis 8.12 does. Redis 8.10 and earlier report `skiplist` there; the name is Redis's, and Pion's structure is still the skip list described here.
 
 ### Complexity
 

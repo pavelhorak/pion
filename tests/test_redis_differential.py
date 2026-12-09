@@ -1555,6 +1555,21 @@ SEMANTIC_SCRIPTS = [
         ["SCRIPT", "KILL"], ["SCRIPT", "NOPE"], ["SCRIPT", "LOAD", "syntax error"], ["SCRIPT", "LOAD"],
         ["SCRIPT", "HELP"], ["SCRIPT", "DEBUG", "NO"], ["SCRIPT", "DEBUG", "MAYBE"], ["SCRIPT", "DEBUG"],
         ["SCRIPT"], ["DEL", "%K"]]),
+    # Function names ignore case: FCALL finds foo as FOO, another library may
+    # not take FOO, and (Redis 8.12, redis/redis#15884) a library that
+    # registers a name twice keeps the later one, with its spelling,
+    # description and flags.
+    ("scripting: function names ignore case", [
+        ["FUNCTION", "FLUSH"],
+        ["FUNCTION", "LOAD", "#!lua name=dfc1\nredis.register_function('dfc_foo', function() return 'one' end)"],
+        ["FCALL", "dfc_foo", "0"], ["FCALL", "DFC_FOO", "0"], ["FCALL_RO", "Dfc_Foo", "0"],
+        ["FUNCTION", "LOAD", "#!lua name=dfc2\nredis.register_function('DFC_FOO', function() return 'two' end)"],
+        ["FUNCTION", "LOAD", "#!lua name=dfc3\nredis.register_function{function_name='dfc_bar', callback=function() return 'first' end, description='first', flags={'no-writes'}}\nredis.register_function{function_name='DfC_BaR', callback=function() return 'last' end, description='last'}"],
+        ["FUNCTION", "LIST", "LIBRARYNAME", "dfc3"], ["FCALL", "dfc_bar", "0"], ["FCALL_RO", "DFC_BAR", "0"],
+        ["FUNCTION", "LOAD", "REPLACE", "#!lua name=dfc3\nredis.register_function('dfc_bar', function() return 1 end)\nredis.register_function('DFC_BAR', function() return 2 end)\nredis.register_function('dfc_baz', 'not a function')"],
+        ["FUNCTION", "LIST", "LIBRARYNAME", "dfc3"], ["FCALL", "dfc_bar", "0"],
+        ["FUNCTION", "DELETE", "dfc3"], ["FCALL", "dfc_bar", "0"], ["FUNCTION", "FLUSH"],
+    ]),
     ("scripting: FUNCTION and FCALL", [
         ["FUNCTION", "FLUSH"], ["DEL", "%K"], ["SET", "%K", "str"],
         ["FUNCTION", "LOAD", "#!lua name=dfslib\nredis.register_function('dfs_f1', function(keys, args) return redis.call('GET', keys[1]) end)\nredis.register_function{function_name='dfs_f2', callback=function(keys, args) return #args end, flags={'no-writes'}, description='counts'}\nredis.register_function('dfs_boom', function(keys, args)\n  return redis.call('INCR', keys[1])\nend)\n"],

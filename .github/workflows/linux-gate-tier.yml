@@ -71,12 +71,12 @@ jobs:
           if [ "$BINARY" != pion-server ]; then mv "$BINARY" pion-server; fi
           ./pion-server --version
 
-      - name: Redis 8.10.2, the differential tests' oracle
+      - name: Redis 8.12.0, the differential tests' oracle
         # The version the Mac gate runs. The first Linux run used 8.6.2 and
         # differed from the Mac on 8 numeric probes (PSETEX overflow, LSET index
         # truncation, hex and leading-space range bounds), so pin the exact tag.
         run: |
-          git clone -q --depth 1 --branch 8.10.2 https://github.com/redis/redis.git "$RUNNER_TEMP/redis"
+          git clone -q --depth 1 --branch 8.12.0 https://github.com/redis/redis.git "$RUNNER_TEMP/redis"
           make -C "$RUNNER_TEMP/redis" -j"$(nproc)" BUILD_TLS=no > /dev/null
           echo "$RUNNER_TEMP/redis/src" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/redis/src/redis-server" --version

@@ -313,8 +313,10 @@ def part_slowlog(binary):
               names[:6] == [b"AUTH", b"HSET", b"MULTI", b"SET", b"RPUSH", b"CLIENT"], repr(names))
         check("EXEC is not logged; the commands it ran are", b"EXEC" not in names)
         e = log[0]
-        check("an entry is id, time, duration, args, peer, name, argc",
-              len(e) == 7 and isinstance(e[0], int) and isinstance(e[2], int) and e[4] == b"%s:%d" % (
+        # Redis 8.12's eighth field is a CPU-time upper bound, 0 when not
+        # measured; Pion does not measure it
+        check("an entry is id, time, duration, args, peer, name, argc, cpu (0)",
+              len(e) == 8 and e[7] == 0 and isinstance(e[0], int) and isinstance(e[2], int) and e[4] == b"%s:%d" % (
                   c.sock.getsockname()[0].encode(), c.sock.getsockname()[1]) and e[5] == b"me", repr(e))
         check("AUTH's argument is redacted", log[0][3] == [b"AUTH", b"(redacted)"] and log[0][6] == 2, repr(log[0]))
         rp = [x for x in log if x[3][0] == b"RPUSH"][0]
