@@ -157,10 +157,10 @@ struct KVCacheStore(Movable):
 
     def _release_slot(mut self, slot: Int):
         """Free a slot's heap memory, tombstone its HNSW node, and recycle the slot."""
-        var internal = self.hnsw.node_map[unsafe_offset=slot]
+        var internal = self.hnsw.node_of(slot)
         if internal >= 0:
             self.hnsw.unlink_node(internal)
-            self.hnsw.node_map[unsafe_offset=slot] = -1
+            self.hnsw.set_node_of(slot, -1)
         var entry = self.entries[unsafe_offset=slot]
         self.total_blob_bytes -= entry.blob_size
         if is_not_null(entry.blob_ptr):
