@@ -325,29 +325,29 @@ note = "median of 3 interleaved rounds: 16,896 KiB = 16.5 MiB"
 [[claim]]
 file = "doc/configuration.md"
 where = "Semantic search, RAG knowledge base"
-numbers = ["21 MiB"]
+numbers = ["16.5 MiB"]
 kind = "result"
-evidence = ["benchmarks/results/2026-12-01-mac-m4-idle-rss/profile_rss.txt"]
-expect = ["round=1 profile=vector binary=branch rss_kb=21632", "round=3 profile=vector binary=branch rss_kb=21632"]
-note = "median of 3: 21,632 KiB = 21.1 MiB"
+evidence = ["benchmarks/results/2026-12-09-mac-m4-idle-rss-node-map/profile_rss.txt"]
+expect = ["round=2 profile=vector binary=branch rss_kb=16928", "round=3 profile=vector binary=branch rss_kb=16928"]
+note = "median of 3: 16,928 KiB = 16.5 MiB"
 
 [[claim]]
 file = "doc/configuration.md"
 where = "AI agent memory, semantic cache"
-numbers = ["21 MiB"]
+numbers = ["16.6 MiB"]
 kind = "result"
-evidence = ["benchmarks/results/2026-12-01-mac-m4-idle-rss/profile_rss.txt"]
-expect = ["round=2 profile=ai binary=branch rss_kb=21632", "round=3 profile=ai binary=branch rss_kb=21632"]
-note = "median of 3: 21,632 KiB = 21.1 MiB"
+evidence = ["benchmarks/results/2026-12-09-mac-m4-idle-rss-node-map/profile_rss.txt"]
+expect = ["round=3 profile=ai binary=branch rss_kb=16960"]
+note = "median of 3: 16,960 KiB = 16.6 MiB"
 
 [[claim]]
 file = "doc/configuration.md"
 where = "| Everything |"
-numbers = ["21 MiB"]
+numbers = ["16.5 MiB"]
 kind = "result"
-evidence = ["benchmarks/results/2026-12-01-mac-m4-idle-rss/profile_rss.txt"]
-expect = ["round=1 profile=full binary=branch rss_kb=21632", "round=2 profile=full binary=branch rss_kb=21632"]
-note = "median of 3: 21,632 KiB = 21.1 MiB"
+evidence = ["benchmarks/results/2026-12-09-mac-m4-idle-rss-node-map/profile_rss.txt"]
+expect = ["round=1 profile=full binary=branch rss_kb=16944", "round=2 profile=full binary=branch rss_kb=16944"]
+note = "median of 3: 16,944 KiB = 16.5 MiB"
 
 [[claim]]
 file = "doc/configuration.md"

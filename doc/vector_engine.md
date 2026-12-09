@@ -28,7 +28,7 @@ The core index is an HNSW (Hierarchical Navigable Small Worlds) graph.
 ### Graph structure
 - **Level 0** contains all vectors; higher levels contain exponentially fewer nodes (controlled by `M` and `ml = 1/ln(M)`).
 - Each node stores a quantized `Int8` vector + neighbor lists (capacity `2*M` at level 0, `M` at higher levels) allocated from a pre-allocated neighbor pool.
-- `node_map[id] → internal_idx` allows O(1) lookup by user-supplied integer ID.
+- `node_map[id] → internal_idx + 1` (0 = no node; read it through `node_of`) allows O(1) lookup by user-supplied integer ID. The offset lets the table start as zero pages.
 
 ### Insert (`add_vector`)
 1. Assign a level (`_level_of`). It is random across nodes but fixed by the node's

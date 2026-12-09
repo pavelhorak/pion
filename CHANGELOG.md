@@ -8,14 +8,16 @@ enumerated — there were roughly 1,100 of them.
 
 ### Changed
 
-- **An idle server holds about 28 MB less** (6 MB less with `--profile kv`).
+- **An idle server holds about 33 MB less** (6 MB less with `--profile kv`).
   Tables that start at zero were written with zeros at startup: the vector
   index's slot → key map and tombstones (600K slots), three of the graph's
   per-node tables, and the KV-cache value store's snapshot tables, which every
   server built whether or not `--kvcache` was on. They are now mapped from the
-  OS and become resident only when written. Measured on macOS, one worker,
-  RSS 20 s after PING, median of 3 interleaved starts against main: 49.5 →
-  21.1 MB (default, `vector`, `ai` and `full` profiles) and 22.5 → 16.5 MB
+  OS and become resident only when written. The graph's id map, which was
+  filled with -1, now stores its entries off by one so that it starts at zero
+  too. Measured on macOS, one worker, RSS 20 s after PING, median of 3
+  interleaved starts: 49.5 → 21.1 MB without the id map change, 21.1 → 16.5 MB
+  with it (default, `vector`, `ai` and `full` profiles), and 22.5 → 16.5 MB
   (`--profile kv`). Instructions per GET, SET and MSET unchanged (within
   0.5%). The embedded library makes the same change.
 
