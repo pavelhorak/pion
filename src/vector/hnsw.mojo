@@ -342,9 +342,10 @@ struct HNSWGraph(Movable):
         self.dim = dim
         self.nodes = unsafe_alloc[HNSWNode](max_elements)
         self.num_nodes = 0
-        self.node_map = unsafe_alloc[Int](max_elements)
-        for i in range(max_elements):
-            self.node_map[unsafe_offset=i] = -1
+        # node_map stores internal index + 1 (0 = no node; node_of/set_node_of),
+        # so a zeroed table is an empty one and zalloc_large can leave a
+        # 600K-slot graph's 4.6 MB as zero pages until vectors arrive.
+        self.node_map = zalloc_large[Int](max_elements)
 
         # Neighbor Pool Allocation
         self.neighbor_pool_per_node = (2 * M) + (6 * M) + 7 # Max level 6: supports M^6=16.7M nodes; saves ~34MB at N=50K
@@ -925,8 +926,7 @@ struct HNSWGraph(Movable):
         unsafe_memset(self.deleted_bitset, 0, self.visited_bitset_bytes)
         self.deleted_count = 0
         self.compact_dirty = False
-        for i in range(self.max_elements):
-            self.node_map[unsafe_offset=i] = -1
+        unsafe_memset(self.node_map.unsafe_bitcast[UInt8](), 0, self.max_elements * 8)
         self.index_ready = False
         self.global_min = -0.20
         self.global_max = 0.20
@@ -1341,7 +1341,16 @@ struct HNSWGraph(Movable):
         map_count[unsafe_offset=0] = UInt64(map_ids)
         self._pion_write_all(fd, map_count.unsafe_bitcast[UInt8](), 8)
         map_count.unsafe_free()
-        self._pion_write_all(fd, self.node_map.unsafe_bitcast[UInt8](), map_ids * 8)
+        # The file keeps the internal index (or -1); memory holds it + 1.
+        var map_chunk = unsafe_alloc[Int](8192)
+        var map_at = 0
+        while map_at < map_ids:
+            var map_n = min(8192, map_ids - map_at)
+            for j in range(map_n):
+                map_chunk[unsafe_offset=j] = self.node_map[unsafe_offset=map_at + j] - 1
+            self._pion_write_all(fd, map_chunk.unsafe_bitcast[UInt8](), map_n * 8)
+            map_at += map_n
+        map_chunk.unsafe_free()
 
         var l0_bytes = self.num_nodes * 33 * 4
         self._pion_write_all(fd, self.l0_compact.unsafe_bitcast[UInt8](), l0_bytes)
@@ -1577,8 +1586,11 @@ struct HNSWGraph(Movable):
                 return False
         if not self._pion_read_all(fd, self.node_map.unsafe_bitcast[UInt8](), map_ids * 8):
             return False
-        for i in range(map_ids, self.max_elements):
-            self.node_map[unsafe_offset=i] = -1
+        for i in range(map_ids):                 # file: internal or -1; memory: + 1
+            self.node_map[unsafe_offset=i] = self.node_map[unsafe_offset=i] + 1
+        if map_ids < self.max_elements:
+            unsafe_memset(self.node_map.unsafe_offset(map_ids).unsafe_bitcast[UInt8](), 0,
+                          (self.max_elements - map_ids) * 8)
 
         # l0_compact
         if is_not_null(self.l0_compact):
@@ -1895,7 +1907,7 @@ struct HNSWGraph(Movable):
 
         if self.entry_point_id == -1:
             if id >= 0 and id < self.max_elements:
-                self.node_map[unsafe_offset=id] = internal_id
+                self.set_node_of(id, internal_id)
             self.entry_point_id = internal_id
             self.max_level = level
             return
@@ -1982,7 +1994,7 @@ struct HNSWGraph(Movable):
                     self.nodes[unsafe_offset=internal_id].add_neighbor(l, neighbor_idx)
 
         if id >= 0 and id < self.max_elements:
-            self.node_map[unsafe_offset=id] = internal_id
+            self.set_node_of(id, internal_id)
 
         if level > self.max_level:
             self.max_level = level
@@ -2550,8 +2562,7 @@ struct HNSWGraph(Movable):
         self.index_ready = True  # V3.1 fix: mark ready so FT.SEARCH on this same worker works
         self.cur_num = 1
         # gh #118: epoch-stamped visited set needs no reset here (monotonic counter).
-        for i in range(self.max_elements):
-            self.node_map[unsafe_offset=i] = -1
+        unsafe_memset(self.node_map.unsafe_bitcast[UInt8](), 0, self.max_elements * 8)
         self.vector_allocator.reset()
 
         var n = Int(Atomic[Scalar[DType.uint64]].fetch_add[ordering=Ordering.ACQUIRE](shared[].ingest_count, UInt64(0)))
@@ -2599,7 +2610,7 @@ struct HNSWGraph(Movable):
                 HNSWNode(Int(shared[].ingest_ids[unsafe_offset=buf_idx]), q, lvl, self.M, nb))
             var vid = Int(shared[].ingest_ids[unsafe_offset=buf_idx])
             if vid >= 0 and vid < self.max_elements:
-                self.node_map[unsafe_offset=vid] = buf_idx
+                self.set_node_of(vid, buf_idx)
         self.num_nodes = n
         self.entry_point_id = bp_max_idx
         self.max_level = bp_max_lvl
@@ -4588,7 +4599,7 @@ struct HNSWGraph(Movable):
         for r in range(n):
             var ext = ids[r]
             if ext < 0 or ext >= self.max_elements: continue
-            var nidx = self.node_map[unsafe_offset=ext]
+            var nidx = self.node_of(ext)
             if nidx < 0 or nidx >= self.num_nodes: continue
             var c0 = SIMD[DType.float32, 8](0); var c1 = SIMD[DType.float32, 8](0)
             var c2 = SIMD[DType.float32, 8](0); var c3 = SIMD[DType.float32, 8](0)
@@ -4727,6 +4738,16 @@ struct HNSWGraph(Movable):
 
         return l2_distance_int8(v1, v2, self.dim)
 
+    @always_inline
+    def node_of(self, ext: Int) -> Int:
+        """Internal index of external id `ext` (in range), or -1 if it has no node."""
+        return self.node_map[unsafe_offset=ext] - 1
+
+    @always_inline
+    def set_node_of(mut self, ext: Int, internal: Int):
+        """Map external id `ext` to `internal`; -1 removes it. Stored + 1, 0 = none."""
+        self.node_map[unsafe_offset=ext] = internal + 1
+
     def deinit(owned self):
         if is_not_null(self.query_int8): self.query_int8.free()
         # visited_epoch is not freed: zalloc_large may have mapped it (never free a mapping)
@@ -4744,7 +4765,7 @@ struct HNSWGraph(Movable):
         for i in range(self.num_nodes):
             (self.nodes + i).unsafe_deinit_pointee()
         self.nodes.free()
-        self.node_map.free()
+        # node_map is not freed: zalloc_large may have mapped it
         self.neighbor_pool.free()
 
         if is_not_null(self.fp32_buffer): self.fp32_buffer.free()

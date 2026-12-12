@@ -275,7 +275,7 @@ struct SemanticCache(Movable):
         for e in range(self.count):
             if e >= len(self.owners) or self.owners[e] != owner:
                 continue
-            var nidx = self.hnsw.node_map[unsafe_offset=e]
+            var nidx = self.hnsw.node_of(e)
             if nidx < 0 or nidx >= self.hnsw.num_nodes:
                 continue
             d.append(self.hnsw._dist_int8_int8(self.hnsw.query_int8, self.hnsw.nodes[unsafe_offset=nidx].vector))
