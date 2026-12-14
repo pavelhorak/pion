@@ -4,7 +4,10 @@ Notable changes. Format loosely follows [Keep a Changelog]; versions before
 0.9.0 were an internal `0.BUILD+SHA` counter and are summarised rather than
 enumerated — there were roughly 1,100 of them.
 
-## [Unreleased]
+## [1.1.7] — 2026-12-14
+
+An idle server holds about 33 MB less, docket takes `pion://` URLs through
+`pionlite`, and replies follow Redis 8.12.
 
 ### Changed
 
