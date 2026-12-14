@@ -10,7 +10,8 @@ acknowledged write survives the process being killed. One engine and one data
 directory per process; a second process opening the directory is refused (run
 `pion-server` on it to share it). KV only: no vector search.
 
-The wheel is `pionlite`, attached to each Pion release; it is not on PyPI.
+The wheel is `pionlite` on PyPI, also attached to each Pion release. With
+docket installed, `pion://` URLs work in docket too (`pionlite.docket`).
 """
 from __future__ import annotations
 
