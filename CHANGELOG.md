@@ -35,6 +35,13 @@ enumerated — there were roughly 1,100 of them.
 
 ### Added
 
+- **docket takes `pion://` URLs.** pionlite registers a backend in
+  [docket](https://github.com/chrisguidry/docket)'s `docket.backends`
+  entry-point group (docket 0.35 and later), so with both installed,
+  `Docket(url="pion:///abs/path/to/data")` runs docket's workers on the
+  engine in this process. A `credential_provider` is refused rather than
+  ignored. CI runs a docket worker on each wheel.
+
 - **`pip install pionlite`.** Each release publishes its three `pionlite`
   wheels to PyPI, the same files it attaches to the GitHub release. A manual
   run of the release workflow with `pypi_only` publishes the wheels of a

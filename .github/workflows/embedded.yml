@@ -171,6 +171,9 @@ jobs:
             /tmp/w$v/bin/pip install --quiet "$W"
             (cd /tmp && /tmp/w$v/bin/python -c "import pionlite as p, tempfile; r = p.Redis(dir=tempfile.mkdtemp()); r.ping(); print('$v binding', r.pion_engine.binding)")
             (cd /tmp && /tmp/w$v/bin/python $GITHUB_WORKSPACE/embedded/tests/test_smoke.py)
+            # docket finds pion:// through the wheel's docket.backends entry point.
+            /tmp/w$v/bin/pip install --quiet 'pydocket>=0.35'
+            (cd /tmp && /tmp/w$v/bin/python $GITHUB_WORKSPACE/embedded/tests/test_docket_backend.py)
           done
           mv .pixi/envs/default/lib.hidden .pixi/envs/default/lib
 
@@ -274,6 +277,9 @@ jobs:
             /tmp/w$v/bin/pip install --quiet "$W"
             (cd /tmp && /tmp/w$v/bin/python -c "import pionlite as p, tempfile; r = p.Redis(dir=tempfile.mkdtemp()); r.ping(); print('$v binding', r.pion_engine.binding)")
             (cd /tmp && /tmp/w$v/bin/python $GITHUB_WORKSPACE/embedded/tests/test_smoke.py)
+            # docket finds pion:// through the wheel's docket.backends entry point.
+            /tmp/w$v/bin/pip install --quiet 'pydocket>=0.35'
+            (cd /tmp && /tmp/w$v/bin/python $GITHUB_WORKSPACE/embedded/tests/test_docket_backend.py)
           done
           mv .pixi/envs/default/lib.hidden .pixi/envs/default/lib
 

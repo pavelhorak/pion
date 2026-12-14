@@ -27,6 +27,23 @@ pool = pion.asyncio.ConnectionPool.from_url("pion:///abs/path/to/data")  # for r
   saved` on SAVE, warnings) go to `dir/pion.log`, never to the host's stdout.
   `logfile PATH` in the engine's config moves them.
 
+## docket
+
+With [docket](https://github.com/chrisguidry/docket) 0.35 or later installed,
+docket takes `pion://` URLs: pionlite registers its backend in docket's
+`docket.backends` entry-point group, so nothing else needs configuring.
+
+```python
+from docket import Docket                     # pip install pionlite 'pydocket>=0.35'
+async with Docket(name="orders", url="pion:///abs/path/to/data") as docket:
+    ...
+```
+
+Workers and the code that schedules tasks then share the engine in this
+process, and tasks survive a restart in that directory. A `credential_provider`
+is refused: the engine has no users or passwords. Only Python docket loads
+these backends.
+
 ## Known gaps
 
 - One engine per process; `memory://`-style isolated instances per URL are

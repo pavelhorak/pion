@@ -20,6 +20,10 @@ Source = "https://github.com/pavelhorak/pion/tree/main/embedded"
 Changelog = "https://github.com/pavelhorak/pion/blob/main/CHANGELOG.md"
 Issues = "https://github.com/pavelhorak/pion/issues"
 
+# docket (0.35 or later) finds its pion:// backend here.
+[project.entry-points."docket.backends"]
+pion = "pionlite.docket:connection_pool"
+
 [tool.setuptools]
 packages = ["pionlite"]
 
