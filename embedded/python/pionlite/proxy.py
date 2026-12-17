@@ -14,15 +14,22 @@ import select
 import socket
 import threading
 
-from ._engine import CLOSED, PARKED, get_engine
+from ._engine import CLOSED, PARKED, PionError, get_engine
 
 TRACE = os.environ.get("PION_PROXY_TRACE") == "1"
 
 
-def serve_conn(engine, s: socket.socket):
-    c = engine.conn_new()
+def serve_conn(engine, s: socket.socket, tcp: bool = True):
+    """Serve one client socket (TCP here, the owner's Unix socket in _share)
+    until it closes."""
+    try:
+        c = engine.conn_new()
+    except PionError:          # the engine closed (SHUTDOWN, exit) as this client arrived
+        s.close()
+        return
     wake = engine.wake_fd(c)          # readable while output waits for this connection
-    s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    if tcp:
+        s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     poller = select.poll()             # not select(): descriptors past 1024 (FD_SETSIZE)
     poller.register(s.fileno(), select.POLLIN)
     poller.register(wake, select.POLLIN)

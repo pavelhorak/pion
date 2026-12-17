@@ -101,6 +101,7 @@ class Engine:
         self.config = cfg
         self.closed = False
         self.on_shutdown = None        # called once if SHUTDOWN closes the engine
+        self.listener = None           # the Unix socket other processes reach it on (_share)
         self.pid = os.getpid()
         self._ticker = threading.Thread(target=self._tick_loop, name="pion-tick", daemon=True)
         self._ticker.start()
@@ -110,6 +111,8 @@ class Engine:
         tick = self._ext.tick if self.lib is None else self.lib.pion_embed_tick
         while not self.closed:
             if tick(self.h) < 0:
+                if self.listener is not None:
+                    self.listener.close()  # SHUTDOWN closed the engine: stop serving it
                 if not self.closed and self.on_shutdown is not None:
                     self.on_shutdown()     # SHUTDOWN closed it from a command
                 return
@@ -157,6 +160,8 @@ class Engine:
         if self.closed or os.getpid() != self.pid:
             return
         self.closed = True
+        if self.listener is not None:
+            self.listener.close()      # before the lock goes: see _share.Listener.close
         if self.lib is None:
             self._ext.close(self.h)
         else:
@@ -178,6 +183,11 @@ def get_engine(dir: str | None, config: dict[str, str]) -> Engine:
             raise PionError("pass dir=: the data directory")
         _engine = Engine(dir, config)
         return _engine
+
+
+def peek_engine() -> "Engine | None":
+    """The engine this process opened, if any (open or closed)."""
+    return _engine
 
 
 def close(dir: str | None = None):

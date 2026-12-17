@@ -12,9 +12,8 @@ pool = pion.asyncio.ConnectionPool.from_url("pion:///abs/path/to/data")  # for r
 
 - Every write goes to the server's write-ahead log in `dir` as the command
   runs; an acknowledged write survives `kill -9`.
-- One engine and one data directory per process. A second process opening the
-  directory is refused (`dir/pion.lock`): to share data between processes, run
-  `pion-server` on it.
+- One data directory per process, and any number of processes per directory.
+  See [More than one process](#more-than-one-process).
 - KV only (no vector search). Built and tested on macOS arm64, Linux x86-64
   and Linux arm64 by `.github/workflows/embedded.yml` (pull requests that touch
   the library, and manual runs). Each release built from a `v*` tag carries
@@ -39,15 +38,44 @@ async with Docket(name="orders", url="pion:///abs/path/to/data") as docket:
     ...
 ```
 
-Workers and the code that schedules tasks then share the engine in this
-process, and tasks survive a restart in that directory. A `credential_provider`
-is refused: the engine has no users or passwords. Only Python docket loads
-these backends.
+The code that schedules tasks and `docket worker` processes may run in
+separate processes on the same machine, all with the same URL (see below).
+Tasks survive a restart in that directory. A `credential_provider` is refused:
+the engine has no users or passwords. Only Python docket loads these backends.
+
+## More than one process
+
+Several processes on one machine can open the same directory. The first holds
+the engine (`dir/pion.lock`) and serves it on a Unix socket; the others connect
+to that socket as ordinary redis-py clients. Nothing is started by hand.
+
+- **The socket** is `dir/pion.sock`, mode 0600, so only the same user can
+  connect: the engine has no AUTH. When that path is too long for a socket
+  address, it is `pion-<hash>.sock` in the temp directory, named from the
+  directory's real path.
+- **When the holder exits**, even by `kill -9`, the other processes' next
+  connection opens the engine in one of them, which then serves the rest.
+  Commands in flight get redis-py's `ConnectionError`; docket's workers wait
+  those out and reconnect.
+- **Engine options** (`appendonly`, `maxmemory`, ...) apply in the process that
+  opens the engine; another process's are ignored.
+- **Speed.** A connecting process talks RESP over the socket to threads in the
+  holder, so it is slower than the holder itself and slower than `pion-server`.
+  For heavy traffic from many processes, run `pion-server`.
+- `r.pion_engine` is the engine in the holder and `None` elsewhere;
+  `r.pion_info()["owner"]` says which.
 
 ## Known gaps
 
 - One engine per process; `memory://`-style isolated instances per URL are
   not possible.
+- A process forked from the holder (gunicorn `--preload`, for one) connects to
+  the holder rather than using the engine it inherited. If the holder exits,
+  that child still holds the inherited lock and cannot open the engine: start
+  such workers before opening the directory, or exec them.
+- While `pion-server --dir` holds the directory, a process opening it waits
+  for its connect timeout (10 s by default) and then gets a `ConnectionError`
+  saying so: connect to the server instead.
 - `pion-server` takes `pion.lock` only with `--dir`. A server started without
   it, in the directory an app has open, is not stopped.
 

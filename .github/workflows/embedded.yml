@@ -85,7 +85,9 @@ jobs:
           PYTHONPATH: embedded/python
           PION_EMBED_LIB: ${{ github.workspace }}/libpion.so
           PION_EMBED_CTYPES: '1'
-        run: python3.13 embedded/tests/test_smoke.py
+        run: |
+          python3.13 embedded/tests/test_smoke.py
+          python3.13 embedded/tests/test_multiprocess.py
 
       - name: Redis 8.12.0, the differential tests' oracle
         if: env.TIER != 'none'
@@ -171,6 +173,7 @@ jobs:
             /tmp/w$v/bin/pip install --quiet "$W"
             (cd /tmp && /tmp/w$v/bin/python -c "import pionlite as p, tempfile; r = p.Redis(dir=tempfile.mkdtemp()); r.ping(); print('$v binding', r.pion_engine.binding)")
             (cd /tmp && /tmp/w$v/bin/python $GITHUB_WORKSPACE/embedded/tests/test_smoke.py)
+            (cd /tmp && /tmp/w$v/bin/python $GITHUB_WORKSPACE/embedded/tests/test_multiprocess.py)
             # docket finds pion:// through the wheel's docket.backends entry point.
             /tmp/w$v/bin/pip install --quiet 'pydocket>=0.35'
             (cd /tmp && /tmp/w$v/bin/python $GITHUB_WORKSPACE/embedded/tests/test_docket_backend.py)
@@ -224,7 +227,9 @@ jobs:
           PYTHONPATH: embedded/python
           PION_EMBED_LIB: ${{ github.workspace }}/libpion.dylib
           PION_EMBED_CTYPES: '1'
-        run: python3.13 embedded/tests/test_smoke.py
+        run: |
+          python3.13 embedded/tests/test_smoke.py
+          python3.13 embedded/tests/test_multiprocess.py
 
       - name: Redis 8.12.0, the differential tests' oracle
         # Built, as on Linux, so both legs ask the same oracle: brew's redis
@@ -277,6 +282,7 @@ jobs:
             /tmp/w$v/bin/pip install --quiet "$W"
             (cd /tmp && /tmp/w$v/bin/python -c "import pionlite as p, tempfile; r = p.Redis(dir=tempfile.mkdtemp()); r.ping(); print('$v binding', r.pion_engine.binding)")
             (cd /tmp && /tmp/w$v/bin/python $GITHUB_WORKSPACE/embedded/tests/test_smoke.py)
+            (cd /tmp && /tmp/w$v/bin/python $GITHUB_WORKSPACE/embedded/tests/test_multiprocess.py)
             # docket finds pion:// through the wheel's docket.backends entry point.
             /tmp/w$v/bin/pip install --quiet 'pydocket>=0.35'
             (cd /tmp && /tmp/w$v/bin/python $GITHUB_WORKSPACE/embedded/tests/test_docket_backend.py)
