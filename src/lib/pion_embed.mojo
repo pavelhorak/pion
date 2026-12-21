@@ -246,15 +246,32 @@ def _open(cfg: String, err: Pointer[UInt8, MutUntrackedOrigin], err_cap: Int64) 
     if external_call["pion_embed_claim", Int32]() != 0:
         _write_err(err, err_cap, "this process already opened a Pion engine; one engine per process")
         return 0
+    # A refused open hands back the claim and the lock: the process can open
+    # the engine later, once the process that holds the directory exits
+    # (pionlite connects to that process meanwhile, and takes over from it).
     var lockz = dir + "/pion.lock\0"
     var lock_fd = external_call["pion_dir_lock", Int32](lockz.unsafe_ptr())
     if lock_fd == -2:
+        external_call["pion_embed_unclaim", NoneType]()
         _write_err(err, err_cap, "the data directory is in use by another process (" + dir
-                   + "/pion.lock); to share it between processes, run pion-server on it")
+                   + "/pion.lock)")
         return 0
     if lock_fd < 0:
+        external_call["pion_embed_unclaim", NoneType]()
         _write_err(err, err_cap, "cannot open " + dir + "/pion.lock")
         return 0
+    var h = _open_locked(cfg, dir, lock_fd, err, err_cap)
+    if h == 0:
+        external_call["pion_dir_unlock", NoneType](lock_fd)
+        external_call["pion_embed_unclaim", NoneType]()
+    return h
+
+
+def _open_locked(cfg: String, dir: String, lock_fd: Int32,
+                 err: Pointer[UInt8, MutUntrackedOrigin], err_cap: Int64) raises -> Int64:
+    """The rest of _open, with the claim and the lock held. Every refusal here
+    returns 0 before any engine state exists, so _open releases both. A raise
+    keeps them: the engine may be half built."""
     if external_call["pion_set_data_dir", Int32](dir.unsafe_ptr(), Int64(dir.byte_length())) != 0:
         _write_err(err, err_cap, "the data directory path is too long")
         return 0

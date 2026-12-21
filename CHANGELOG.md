@@ -4,6 +4,25 @@ Notable changes. Format loosely follows [Keep a Changelog]; versions before
 0.9.0 were an internal `0.BUILD+SHA` counter and are summarised rather than
 enumerated — there were roughly 1,100 of them.
 
+## [Unreleased]
+
+### Added
+
+- **pionlite: several processes can open one data directory.** The first
+  holds the engine and serves it on a Unix socket (`dir/pion.sock`, mode
+  0600); the others connect to it, and when it exits, even by `kill -9`, one
+  of them opens the engine and serves the rest. The same `pion:///path` URL
+  works in every process, so docket's usual shape, an app that schedules
+  tasks and `docket worker` processes that run them, now works on `pion://`.
+  Before, a second process was refused.
+
+### Fixed
+
+- **An embedded open refused because another process held the directory no
+  longer uses up the process's one engine.** The library kept its claim on
+  the engine and its lock file open after such a refusal (and after a refused
+  config value), so that process could never open a directory again.
+
 ## [1.1.7] — 2026-12-14
 
 An idle server holds about 33 MB less, docket takes `pion://` URLs through

@@ -901,6 +901,12 @@ int32_t pion_embed_claim(void) {
     return __sync_bool_compare_and_swap(&g_pion_embed_claimed, 0, 1) ? 0 : -1;
 }
 
+/* Hands the claim back after an open that failed before building any engine
+ * state (the directory was locked, a config value was refused). */
+void pion_embed_unclaim(void) {
+    __sync_lock_release(&g_pion_embed_claimed);
+}
+
 /* The engine's lock, a pthread mutex the caller's threads take around every
  * call (the GIL is released while they wait). */
 #include <pthread.h>
